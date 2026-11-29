@@ -11,6 +11,7 @@ const chestnutSoupImages = new Map([
   ['27:16:washington-state-chestnut-soup', 'https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-archive/v1/2cd26b4eff4b1452f18783109c80ba67b205187a620bfa5a06ce27846fddb1af.jpg'],
   ['4:57:washington-state-chestnut-soup', 'https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-archive/v1/2198aa5e49d4ebef9607deaf88c8bcf66f3fce39ae1a2193592dab10dc1f0370.jpg']
 ]);
+const chestnutSoupPreviousCustomPhoto = 'https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-positions/3107e057-45e0-4d06-bbe2-09760ff40f3d.png';
 const chestnutSoupPhoto = '/menu/washington-chestnut-soup-stone-v1.webp';
 
 /**
@@ -19,6 +20,10 @@ const chestnutSoupPhoto = '/menu/washington-chestnut-soup-stone-v1.webp';
  */
 export function shareQrDishPhoto(product, branch, protectedImage = false) {
   if (String(branch).toUpperCase() === 'BISTRO') branch = 'Bistro';
+  // Replace this reviewed legacy upload as well, without intercepting future overrides.
+  if (branch === 'BC5' && chestnutSoupImages.has(product.id) && product.image === chestnutSoupPreviousCustomPhoto) {
+    return { ...product, image: chestnutSoupPhoto };
+  }
   if (protectedImage) return product;
   if (branch === 'BC5' && chestnutSoupImages.has(product.id) && chestnutSoupImages.get(product.id) === product.image) {
     return { ...product, image: chestnutSoupPhoto };
