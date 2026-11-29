@@ -7,6 +7,12 @@ const rockefellerPositions = {
   BC5: new Set(['27:9:rockefeller-burger', '6:69:rockefeller-burger'])
 };
 
+const chestnutSoupImages = new Map([
+  ['27:16:washington-state-chestnut-soup', 'https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-archive/v1/2cd26b4eff4b1452f18783109c80ba67b205187a620bfa5a06ce27846fddb1af.jpg'],
+  ['4:57:washington-state-chestnut-soup', 'https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-archive/v1/2198aa5e49d4ebef9607deaf88c8bcf66f3fce39ae1a2193592dab10dc1f0370.jpg']
+]);
+const chestnutSoupPhoto = '/menu/washington-chestnut-soup-stone-v1.webp';
+
 /**
  * Consider only explicitly reviewed branch/ID/source tuples. A new source,
  * branch-builder override, or an absent mapping keeps its exact own media.
@@ -14,6 +20,9 @@ const rockefellerPositions = {
 export function shareQrDishPhoto(product, branch, protectedImage = false) {
   if (String(branch).toUpperCase() === 'BISTRO') branch = 'Bistro';
   if (protectedImage) return product;
+  if (branch === 'BC5' && chestnutSoupImages.has(product.id) && chestnutSoupImages.get(product.id) === product.image) {
+    return { ...product, image: chestnutSoupPhoto };
+  }
   if (rockefellerPositions[branch]?.has(product.id) && product.image === rockefellerOriginal) {
     return { ...product, image: rockefellerNew };
   }
