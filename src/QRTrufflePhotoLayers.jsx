@@ -1,7 +1,7 @@
 import React from 'react';
 import './QRTrufflePhotoLayers.css';
 
-const labels={ru:'Открыть слои бургера',az:'Burgerin qatlarını aç',en:'Open burger layers'};
+const labels={ru:'Открыть слои блюда',az:'Yeməyin qatlarını aç',en:'Open dish layers'};
 const coffeeLabels={ru:'Открыть слои напитка',az:'İçkinin qatlarını aç',en:'Open drink layers'};
 export default function QRTrufflePhotoLayers({language,coffee=false,disabled,onOpen}){
   const copy=coffee ? coffeeLabels : labels;
