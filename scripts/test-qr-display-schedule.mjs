@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {cleanQrDisplaySchedule, qrBakuSlot, qrRuleShows, qrProductDisplay, qrOfferDisplay, qrDisplayFormRule, updateQrDisplaySchedule, qrIsScheduledNovelty} from '../src/qrDisplaySchedule.mjs';
+import {cleanQrBuilder,emptyQrBuilder} from '../src/qrMenuBuilder.mjs';
+import {isNewProduct} from '../src/qrMenuTags.mjs';
+const rule= (start,end,days=[0],priority=null) => ({priority,windows:[{days,start,end}]});
+const on=(s)=>qrBakuSlot(new Date(s));
+const monday=on('2026-11-30T05:00:00.000Z');
+assert.deepEqual(monday,{day:0,minute:540});
+const breakfast=rule('09:00','13:00');
+assert(!qrRuleShows(breakfast,on('2026-11-30T04:59:59.999Z')));
+assert(qrRuleShows(breakfast,monday));
+assert(qrRuleShows(breakfast,on('2026-11-30T08:59:59.999Z')));
+assert(!qrRuleShows(breakfast,on('2026-11-30T09:00:00.000Z')));
+assert(!qrRuleShows(breakfast,on('2026-12-01T05:00:00.000Z')));
+const overnight=rule('22:00','02:00',[6]);
+assert(qrRuleShows(overnight,on('2026-11-29T18:00:00Z')));
+assert(qrRuleShows(overnight,on('2026-11-29T21:59:59.999Z')));
+assert(!qrRuleShows(overnight,on('2026-11-29T22:00:00Z')));
+assert(!qrRuleShows(overnight,on('2026-11-30T21:00:00Z')));
+assert(qrRuleShows({windows:[...breakfast.windows,...rule('15:00','18:00',[1]).windows]},on('2026-12-01T11:00:00Z')));
+const schedule=cleanQrDisplaySchedule({
+  categories:{Breakfast:{...breakfast,priority:3}},
+  new:rule('08:00','11:00',[0],5),
+  new_items:{n:rule('09:00','10:00',[0],2)},
+  special:rule('09:00','12:00'),
+  offer_items:{opening:rule('09:30','10:00',[0],4),'williams-pineapple':rule('09:00','13:00',[0],1)}
+});
+const newBreakfast={category:'Breakfast',id:'n'};
+assert.deepEqual(qrProductDisplay(schedule,newBreakfast,true,monday),{visible:true,categoryPriority:3,itemPriority:2});
+assert(!qrProductDisplay(schedule,newBreakfast,true,{day:0,minute:600}).visible);
+assert(!qrProductDisplay(schedule,newBreakfast,false,{day:0,minute:780}).visible);
+assert(qrProductDisplay(schedule,{category:'Coffee',id:'c'},false,{day:0,minute:480}).visible);
+assert(!qrOfferDisplay(schedule,'opening',monday).visible);
+assert.deepEqual(qrOfferDisplay(schedule,'opening',{day:0,minute:570}),{visible:true,priority:4});
+assert.deepEqual(qrOfferDisplay(schedule,'williams-pineapple',monday),{visible:true,priority:1});
+assert(!qrOfferDisplay(schedule,'williams-pineapple',{day:0,minute:720}).visible);
+assert(qrIsScheduledNovelty({id:'x',category:'Coffee'}, {x:['new']}, isNewProduct));
+assert(qrIsScheduledNovelty({id:'n',menuBuilderNew:true}, {}, isNewProduct));
+assert(qrIsScheduledNovelty({category:'Новинки'}, {}, isNewProduct));
+assert(!qrIsScheduledNovelty({id:'x',category:'Coffee',menuBuilderTags:[]},{x:['new']},isNewProduct));
+assert(qrDisplayFormRule({windows:[{days:[],start:'09:00',end:'13:00'}]}).error);
+assert(qrDisplayFormRule({windows:[{days:[0],start:'09:00',end:'09:00'}]}).error);
+assert(qrDisplayFormRule({priority:'-2',windows:[]}).error);
+assert.equal(qrDisplayFormRule({priority:'',windows:[]}).rule,null);
+assert.deepEqual(qrDisplayFormRule({priority:'0',windows:[]}).rule,{priority:0,windows:[]});
+assert.deepEqual(qrDisplayFormRule({priority:'12',windows:[]}).rule,{priority:12,windows:[]});
+assert.deepEqual(cleanQrBuilder({...emptyQrBuilder(),display_schedule:schedule}).display_schedule,schedule);
+assert.deepEqual(cleanQrDisplaySchedule(JSON.parse('{"categories":{"__proto__":{"priority":1}}}')).categories,{});
+assert.equal(updateQrDisplaySchedule(schedule,'categories','Breakfast',null).categories.Breakfast,undefined);
+assert.equal(updateQrDisplaySchedule(schedule,'categories','Breakfast',null).offer_items.opening.priority,4);
+console.log('QR display schedules: boundaries, weekdays, midnight, priority, validation, novel items and branch document round trip passed.');

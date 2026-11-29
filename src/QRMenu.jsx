@@ -18,6 +18,7 @@ import "./ApprovedQRMenuDesign.css";
 import {projectBC5,adjustBowl,bowlLine,bowlOptions} from "./bc5MenuProjection.mjs";
 import "./bc5Bowl.css";
 import { isNewProduct, tagsForProduct } from "./qrMenuTags.mjs";
+import {cleanQrDisplaySchedule,qrBakuSlot,qrIsScheduledNovelty,qrOfferDisplay,qrProductDisplay} from "./qrDisplaySchedule.mjs";
 import { qrMenuDisplayLocale, qrMenuTitle } from "./qrMenuTitle.mjs";
 import { qrBuilderOverlay, qrBuilderLocalize, qrBuilderOffer,qrWinterFeatured, qrBuilderText, qrBuilderApplyOrder } from "./qrMenuBuilder.mjs";
 import QRPaperTag from "./QRPaperTag";
@@ -388,7 +389,8 @@ export default function QRMenu() {
   const backgroundTheme = approvedMenuDesign && approvedPrefs.color !== "original" ? approvedPrefs.color : configuredBackgroundTheme;
   const [configuredRecommendations, setConfiguredRecommendations] = useState([]);
   const [dayPhase, setDayPhase] = useState("day");
-  const [bakuHour, setBakuHour] = useState(12);
+  const [scheduleSlot,setScheduleSlot]=useState(qrBakuSlot);
+  const bakuHour=Math.floor(scheduleSlot.minute/60);
   const [language, setLanguage] = useState(() => {
     const savedLanguage = window.localStorage.getItem("rms-qr-language");
     if (["az", "ru", "en"].includes(savedLanguage)) return savedLanguage;
@@ -402,8 +404,11 @@ export default function QRMenu() {
   const branchName = configuredBranchName || displayBranchName(branch);
   const unavailable = useMemo(() => products.filter((item) => item.is_available === false || item.is_stopped).map((item) => item.id), [products]);
   const localizeCurrentProduct = (product) => qrBuilderLocalize(product, product.bc4Projected ? localizeBC4(product, language) : localizeProduct(product, language), language);
-  const localizedProducts = useMemo(() => products.map(localizeCurrentProduct), [products, language]);
-  const winterFeature=winterHeader?qrWinterFeatured(products,builderLive?.winter_featured,language,unavailable):null;
+  const displaySchedule=useMemo(()=>cleanQrDisplaySchedule(builderLive?.display_schedule),[builderLive]);
+  const productDisplay=useMemo(()=>new Map(products.map(p=>[p.id,qrProductDisplay(displaySchedule,p,qrIsScheduledNovelty(p,productTags,isNewProduct),scheduleSlot)])),[products,productTags,displaySchedule,scheduleSlot]);
+  const scheduledProducts=useMemo(()=>products.filter(p=>productDisplay.get(p.id)?.visible),[products,productDisplay]);
+  const localizedProducts = useMemo(() => scheduledProducts.map(localizeCurrentProduct), [scheduledProducts, language]);
+  const winterFeature=winterHeader?qrWinterFeatured(scheduledProducts,builderLive?.winter_featured,language,unavailable):null;
   const featuredImage=winterFeature?.image;
   const [loadedFeaturedImage,setLoadedFeaturedImage]=useState(null);
   useEffect(()=>{
@@ -423,14 +428,23 @@ export default function QRMenu() {
     en:"Use the cart to calculate your total. Orders are not sent."
   })[language]} : baseCartLabels;
   useEffect(() => {
+    let timer;
     const updatePhase = () => {
-      const hour = getBakuHour();
-      setBakuHour(hour);
-      setDayPhase(getBakuDayPhase(hour));
+      window.clearTimeout(timer);
+      const now = new Date();
+      const next = qrBakuSlot(now);
+      setScheduleSlot(current=>current.day===next.day&&current.minute===next.minute?current:next);
+      setDayPhase(getBakuDayPhase(Math.floor(next.minute/60)));
+      timer=window.setTimeout(updatePhase,60000-now.getTime()%60000);
     };
     updatePhase();
-    const timer = window.setInterval(updatePhase, 6e4);
-    return () => window.clearInterval(timer);
+    document.addEventListener("visibilitychange",updatePhase);
+    window.addEventListener("focus",updatePhase);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange",updatePhase);
+      window.removeEventListener("focus",updatePhase);
+    };
   }, []);
   useEffect(() => {
     window.localStorage.setItem("rms-qr-language", language);
@@ -476,13 +490,20 @@ export default function QRMenu() {
       ? import("./bc4InPlaceCatalogue.json").then(({ default: catalog }) => projectBC4(catalog)).catch(() => [])
       : Promise.resolve(null);
     setBuilderLive(null);
+    setProductTags({});
+    const tagsRequest=Promise.resolve(supabase.from("rms_qr_product_tags").select("product_key,tag_codes").eq("branch_code",branch)).catch(()=>({data:null}));
     const builderRequest = Promise.resolve(supabase.from("rms_qr_builder_live").select("document").eq("branch_code",branch).maybeSingle())
       .catch(()=>({data:null}));
-    Promise.all([menuRequest, branchMenuRequest, recommendationsRequest, baristaChefThemeRequest, bc4SourceRequest, builderRequest]).then(([menuResult, branchMenuResult, recommendationsResult, baristaChefMenu, bc4Source, builderResult]) => {
+    Promise.all([menuRequest, branchMenuRequest, recommendationsRequest, baristaChefThemeRequest, bc4SourceRequest, builderRequest]).then(async ([menuResult, branchMenuResult, recommendationsResult, baristaChefMenu, bc4Source, builderResult]) => {
       if (!active) return;
       const { data, error } = menuResult;
       if (error && !bc4Source) flash(`\u041C\u0435\u043D\u044E \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E: ${error.message}`);
       const live = !builderResult.error ? builderResult.data?.document : null;
+      const updateTags = tagResult => { if(active&&!tagResult.error&&Array.isArray(tagResult.data))setProductTags(Object.fromEntries(tagResult.data.map(row=>[row.product_key,row.tag_codes]))); };
+      // Wait for legacy NEW badges only when they affect whether an item may be shown.
+      if(cleanQrDisplaySchedule(live?.display_schedule).new?.windows.length) updateTags(await tagsRequest);
+      else void tagsRequest.then(updateTags);
+      if (!active) return;
       setBuilderLive(live || null);
       const menuRows = Array.isArray(data) ? data : [];
       let branchMenuConfig = {};
@@ -518,15 +539,6 @@ export default function QRMenu() {
       setConfiguredRecommendations([]);
       setLoading(false);
     });
-    return () => { active = false; };
-  }, [branch]);
-  useEffect(() => {
-    let active = true;
-    setProductTags({});
-    supabase.from("rms_qr_product_tags").select("product_key,tag_codes").eq("branch_code", branch)
-      .then(({data, error}) => {
-        if (active && !error && Array.isArray(data)) setProductTags(Object.fromEntries(data.map(row => [row.product_key, row.tag_codes])));
-      });
     return () => { active = false; };
   }, [branch]);
   useEffect(() => {
@@ -647,48 +659,64 @@ export default function QRMenu() {
     () => getContextualCategoryOrder(mealMoment),
     [mealMoment]
   );
+  const offerDisplay=useMemo(()=>Object.fromEntries(["opening","williams-pineapple","croissant-cappuccino"].map(id=>[id,qrOfferDisplay(displaySchedule,id,scheduleSlot)])),[displaySchedule,scheduleSlot]);
   const specialOfferProducts = useMemo(() => {
-    if (branch !== "BC1" || loading) return [];
+    if (branch !== "BC1" || loading || !offerDisplay["williams-pineapple"].visible) return [];
     const ids = ["b769d1a8-fe80-430e-9df0-62f0ed82ebb0", "91d2c7d5-e397-4ed1-ae62-d6d5443fa13c"];
     const products = ids.map(id => localizedProducts.find(product => product.id === id
       && product.branches.includes(branch) && !unavailable.includes(id)
       && Number.isFinite(product.price) && product.price >= 0));
     return products.every(Boolean) ? products : [];
-  }, [localizedProducts, branch, loading, unavailable]);
-  const breakfastOfferProduct = useMemo(() => localizedProducts.find(product =>
+  }, [localizedProducts, branch, loading, unavailable,offerDisplay]);
+  const breakfastOfferProduct = useMemo(() => offerDisplay["croissant-cappuccino"].visible?localizedProducts.find(product =>
     product.id === "4cf13bd6-975c-4123-b944-474944a95af2" && product.branches.includes(branch)
-    && !unavailable.includes(product.id) && Number.isFinite(product.price) && product.price >= 0),
-    [localizedProducts, branch, unavailable]);
-  const availableProducts = useMemo(() => qrBuilderApplyOrder(localizedProducts.filter((product) => {
+    && !unavailable.includes(product.id) && Number.isFinite(product.price) && product.price >= 0):undefined,
+    [localizedProducts, branch, unavailable,offerDisplay]);
+  const categoryPriorities=useMemo(()=>new Map(Object.entries(displaySchedule.categories).filter(([,rule])=>rule.priority!==null).map(([name,rule])=>[name,rule.priority])),[displaySchedule]);
+  const categories = useMemo(() => {
+    const present = [...new Set(scheduledProducts.filter((p) => p.branches.includes(branch)).map((p) => p.category))];
+    const baseline = cartOnly ? present : present.sort((a,b)=>contextualRank(a,contextualCategoryOrder)-contextualRank(b,contextualCategoryOrder));
+    const grouped = cartOnly ? baseline : [...baseline.filter(name=>!isExtraCategory({category:name})),...baseline.filter(name=>isExtraCategory({category:name}))];
+    grouped.sort((a,b)=>(categoryPriorities.get(a)??1000)-(categoryPriorities.get(b)??1000));
+    return ["Все",...grouped];
+  }, [scheduledProducts,branch,contextualCategoryOrder,cartOnly,categoryPriorities]);
+  const activeCategory=categories.includes(category)?category:"Все";
+  useEffect(()=>{if(!loading&&category!==activeCategory)setCategory(activeCategory);},[loading,category,activeCategory]);
+  useEffect(()=>{
+    if(selectedProduct&&productDisplay.get(selectedProduct.id)?.visible===false){
+      window.clearTimeout(productCloseTimerRef.current);
+      setSelectedProduct(null);setIsProductClosing(false);setDesignPhoto(null);
+    }
+  },[selectedProduct,productDisplay]);
+  const availableProducts = useMemo(() => {
+    const ordered=qrBuilderApplyOrder(localizedProducts.filter((product) => {
     const branchMatch = product.branches.includes(branch);
-    const categoryMatch = category === "\u0412\u0441\u0435" || product.category === category;
+    const categoryMatch = activeCategory === "Все" || product.category === activeCategory;
     return branchMatch && categoryMatch;
   }).sort((a, b) => {
-    if (category === "Все" && isNewProduct(a) !== isNewProduct(b)) return isNewProduct(a) ? -1 : 1;
+    if (activeCategory === "Все" && isNewProduct(a) !== isNewProduct(b)) return isNewProduct(a) ? -1 : 1;
     if (a.bc4Projected && b.bc4Projected) return 0; // source placement order is authoritative
     const aProductRank = productMomentRank(a, mealMoment);
     const bProductRank = productMomentRank(b, mealMoment);
     // "All" starts with the agreed time-specific dishes, not a database category.
-    if (category === "Все" && aProductRank !== bProductRank && (aProductRank < 999 || bProductRank < 999)) {
+    if (activeCategory === "Все" && aProductRank !== bProductRank && (aProductRank < 999 || bProductRank < 999)) {
       return aProductRank - bProductRank;
     }
     const categoryDifference = contextualRank(a.category, contextualCategoryOrder) - contextualRank(b.category, contextualCategoryOrder);
     if (categoryDifference) return categoryDifference;
-    if (category === "Все") {
+    if (activeCategory === "Все") {
       const aPenalty = (isBottledOrPackagedDrink(a) ? 2000 : 0) + (isLowPriorityDrink(a) ? 1000 : 0);
       const bPenalty = (isBottledOrPackagedDrink(b) ? 2000 : 0) + (isLowPriorityDrink(b) ? 1000 : 0);
       if (aPenalty !== bPenalty) return aPenalty - bPenalty;
     }
     return aProductRank - bProductRank;
-  }), builderLive), [localizedProducts, branch, category, mealMoment, contextualCategoryOrder,builderLive]);
-  const categories = useMemo(() => {
-    const present = new Set(products.filter((p) => p.branches.includes(branch)).map((p) => p.category));
-    if (cartOnly) return ["Все", ...present];
-    const sorted = [...present].sort((a, b) => contextualRank(a, contextualCategoryOrder) - contextualRank(b, contextualCategoryOrder));
-    const standard = sorted.filter((name) => !isExtraCategory({ category: name }));
-    const extras = sorted.filter((name) => isExtraCategory({ category: name }));
-    return ["\u0412\u0441\u0435", ...standard, ...extras];
-  }, [products, branch, contextualCategoryOrder, cartOnly]);
+  }), builderLive);
+    return ordered.sort((a,b)=>{
+      const av=productDisplay.get(a.id),bv=productDisplay.get(b.id);
+      if(activeCategory==="Все"&&av.categoryPriority!==bv.categoryPriority)return av.categoryPriority-bv.categoryPriority;
+      return av.itemPriority===bv.itemPriority?0:av.itemPriority-bv.itemPriority;
+    });
+  }, [localizedProducts, branch, activeCategory, mealMoment, contextualCategoryOrder,builderLive,productDisplay]);
   const cartTotal = cartOnly ? cart.reduce((sum, item) => sum + item.unitCents * item.qty, 0) / 100 : cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const bc4ModalLine = selectedProduct?.bc5Bowl ? bowlLine(selectedProduct,bowlCounts,language,true) : selectedBC4(selectedProduct, bc4Variant);
   const hasPaidBC4Item = cart.some(item => item.bc4Projected && !item.addon);
@@ -832,7 +860,8 @@ export default function QRMenu() {
     return { product, eyebrow, description };
   }, [smartRecommendations, mealRecommendation, language, mealMoment, weatherOffer]);
   const configuredDayOffer=useMemo(()=>qrBuilderOffer(localizedProducts,builderLive,unavailable,language),[localizedProducts,builderLive,unavailable,language]);
-  const shownDayOffer=builderLive?.offer ? configuredDayOffer : (cartOnly ? null : contextualSpecialOffer);
+  const shownDayOffer=offerDisplay.opening.visible?(builderLive?.offer ? configuredDayOffer : (cartOnly ? null : contextualSpecialOffer)):null;
+  useEffect(()=>{if(!shownDayOffer&&dayOfferPhase!=="hidden")setDayOfferPhase("hidden");},[shownDayOffer,dayOfferPhase]);
   useEffect(() => {
     if (screen !== "menu" || !shownDayOffer || dayOfferShownRef.current) return;
     dayOfferShownRef.current = true;
@@ -952,6 +981,7 @@ export default function QRMenu() {
     window.setTimeout(() => setNotice(""), 2400);
   }
   function changeQty(product, delta, explicitModalQuantity = false) {
+    if (delta>0&&productDisplay.get(product.id)?.visible===false)return flash(t.stoppedNotice);
     if (unavailable.includes(product.id)) return flash(t.stoppedNotice);
     if (cartOnly) {
       if (!product.bc4Projected) return;
@@ -991,6 +1021,7 @@ export default function QRMenu() {
     });
   }
   function openProduct(product) {
+    if (productDisplay.get(product.id)?.visible===false) return;
     if (approvedMenuDesign || branch === "BC1") {
       window.clearTimeout(productCloseTimerRef.current);
       if (!selectedProduct) productReturnFocusRef.current = document.activeElement;
@@ -1163,7 +1194,7 @@ export default function QRMenu() {
         ...(specialOfferProducts.length === 2 ? [{ id: "williams-pineapple", products: specialOfferProducts, onAdd: addSpecialOffer,
           addDisabled: specialOfferProducts.some(product => (cart.find(line => line.id === product.id)?.qty || 0) >= 99) }] : []),
         ...(breakfastOfferProduct ? [{ id: "croissant-cappuccino", products: [breakfastOfferProduct], image: breakfastOfferProduct.image }] : [])
-      ]} />}
+      ].sort((a,b)=>(offerDisplay[a.id]?.priority??1000)-(offerDisplay[b.id]?.priority??1000))} />}
 
       {screen === "menu" && <section className={`content${approvedMenuDesign || branch === "BC1" ? " bc1-catalog" : ""}`}>
           <div className="menu-toolbar">
@@ -1178,13 +1209,13 @@ export default function QRMenu() {
                   <button type="button" aria-label={t.close} onClick={()=>categoryDialog.current.close()}><X size={20} aria-hidden="true" /></button>
                 </header>
                 <div className="qr-category-choices">
-                  {categories.map(name=><button type="button" key={name} aria-pressed={category===name}
+                  {categories.map(name=><button type="button" key={name} aria-pressed={activeCategory===name}
                     onClick={()=>{setCategory(name);categoryDialog.current.close();}}>{categoryText(name)}</button>)}
                 </div>
               </div>
             </dialog>
             <div className="categories">
-              {categories.slice(1).map((name) => <button type="button" className={category === name ? "active" : ""} key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{categoryText(name)}</button>)}
+              {categories.slice(1).map((name) => <button type="button" className={activeCategory === name ? "active" : ""} key={name} aria-pressed={activeCategory === name} onClick={() => setCategory(name)}>{categoryText(name)}</button>)}
             </div>
           </div>
           <div className="product-grid">
