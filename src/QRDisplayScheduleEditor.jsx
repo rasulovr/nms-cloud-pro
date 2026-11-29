@@ -40,8 +40,8 @@ export default function QRDisplayScheduleEditor({categories,newItems,offers,sche
     {value.windows.map((w,index)=><fieldset key={index} disabled={busy}>
       <legend>Интервал {index+1}</legend>
       <div className="qr-schedule-times">
-        <label>С<input type="time" aria-label={'Начало '+(index+1)} value={w.start} onChange={e=>changeWindow(index,{start:e.target.value})}/></label>
-        <label>До<input type="time" aria-label={'Окончание '+(index+1)} value={w.end} onChange={e=>changeWindow(index,{end:e.target.value})}/></label>
+        <label>С<input type="time" aria-label={'Начало '+(index+1)} value={w.start} onInput={e=>changeWindow(index,{start:e.target.value})}/></label>
+        <label>До<input type="time" aria-label={'Окончание '+(index+1)} value={w.end} onInput={e=>changeWindow(index,{end:e.target.value})}/></label>
         <button type="button" className="small" onClick={()=>change({...value,windows:value.windows.filter((_,i)=>i!==index)})}>Удалить интервал</button>
       </div>
       <div className="qr-schedule-days" role="group" aria-label={'Дни недели, интервал '+(index+1)}>{weekdays.map((day,i)=><label key={day} htmlFor={baseId+'-'+index+'-'+i}><input id={baseId+'-'+index+'-'+i} type="checkbox" checked={w.days.includes(i)} onChange={e=>changeWindow(index,{days:e.target.checked?[...w.days,i]:w.days.filter(d=>d!==i)})}/>{day}</label>)}</div>
