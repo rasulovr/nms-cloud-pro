@@ -4,6 +4,8 @@ import { localizeCategory, localizeProduct } from "./qrMenuTranslations";
 import { normalizeReferenceText, resolveReferenceMenuProduct } from "./referenceMenuCatalog";
 import { branchMenuConfigTable, normalizeCategoryKey, normalizeProduct, prepareNativeQrRows } from "./qrMenuNative";
 import { useRecoveredImageFallback } from "./recoveredMenuImages";
+import { ProgressiveMenuPhoto, prepareMenuHeroPhoto } from "./ProgressiveMenuPhoto";
+import { qrPhotoVariants } from "./qrPhotoVariants.mjs";
 import "./QRMenu.css";
 import "./QRMenuWinter.css";
 import "./QRMenuPhotoOpen.css";
@@ -260,15 +262,15 @@ const nightWeatherTitles = {
   en: { rainy: "Rainy night", windy: "Windy night", sunny: "Clear night", cool: "Cool night", cloudy: "Cloudy night", clear: "Clear night" }
 };
 const displayBranchName = (branch) => branch === "BC1" ? "Barista&Chef R.Behbudov" : `Barista&Chef · ${branch}`;
-const baristaChefQrSettingsEndpoint = "https://zzsdcxowhhaxnuliaryb.supabase.co/rest/v1/rpc/qr_get_public_menu_v2";
-const baristaChefQrPublishableKey = "sb_publishable_KadKobelt_Zxq5HF770GFA_zSdTAfec";
+const baristaChefQrSettingsEndpoint = import.meta.env.VITE_BC5_PUBLIC_MENU_SETTINGS_URL;
+const baristaChefQrPublishableKey = import.meta.env.VITE_BC5_PUBLIC_MENU_SETTINGS_KEY;
 const photoClass = (product) => {
   if (String(product.image || "").includes("/menu/bc-087-water-full.webp")) return "water-bottle-photo";
   if (product.category === "\u041B\u0418\u041C\u041E\u041D\u0410\u0414\u042B") return "lemonade-photo";
   if (product.category === "\u0425\u041E\u041B\u041E\u0414\u041D\u042B\u0415 \u041D\u0410\u041F\u0418\u0422\u041A\u0418") return "cold-drink-photo";
   return undefined;
 };
-const photoStyle = (product) => product.image
+const photoStyle = (product) => product.image && !qrPhotoVariants(product.image)
   ? { "--photo": `url(${JSON.stringify(product.image)})` }
   : undefined;
 const dailyQuotes = [
@@ -407,10 +409,9 @@ export default function QRMenu() {
   useEffect(()=>{
     if(!featuredImage)return;
     let active=true;
-    const probe=new Image();
-    probe.onload=()=>{if(active)setLoadedFeaturedImage(featuredImage);};
-    probe.onerror=()=>{if(active)setLoadedFeaturedImage(null);};
-    probe.src=featuredImage;
+    void prepareMenuHeroPhoto(featuredImage).then(url=>{
+      if(active)setLoadedFeaturedImage(url ? featuredImage : null);
+    });
     return()=>{active=false;};
   },[featuredImage]);
   const featuredWinter=featuredImage&&loadedFeaturedImage===featuredImage?winterFeature:null;
@@ -458,7 +459,7 @@ export default function QRMenu() {
       .eq("table_number", branchMenuConfigTable)
       .maybeSingle();
     const recommendationsRequest = supabase.from("rms_qr_recommendations").select("*").eq("is_active", true);
-    const baristaChefThemeRequest = branch === "BC5"
+    const baristaChefThemeRequest = branch === "BC5" && baristaChefQrSettingsEndpoint && baristaChefQrPublishableKey
       ? fetch(baristaChefQrSettingsEndpoint, {
           method: "POST",
           headers: {
@@ -1127,7 +1128,7 @@ export default function QRMenu() {
       </nav>;
   return <main data-bc5-menu={branch === "BC5" ? "true" : undefined} data-approved-qr-design={approvedMenuDesign ? "true" : undefined} data-bc1-browse={fixedGuestNavigation ? screen : undefined} data-motion-phase={branch === "BC1" ? dayPhase : undefined} className={`app-shell theme-${visualThemePhase} weather-theme-${atmosphere} menu-view-${menuView} menu-background-${backgroundTheme}`}>
       <header className={`hero qr-premium-hero${approvedMenuDesign || branch === "BC1" ? " qr-header-graphite-glass" : ""}${winterHeader ? " qr-bc5-winter" : ""}${featuredWinter ? " qr-bc5-winter-featured" : ""}`}>
-        {winterHeader ? <div className="qr-winter-art" aria-hidden="true">{featuredWinter&&<img className="qr-winter-featured-image" src={featuredWinter.image} alt="" />}</div> : <div className="hero-sky" aria-hidden="true">
+        {winterHeader ? <div className="qr-winter-art" aria-hidden="true">{featuredWinter&&<ProgressiveMenuPhoto mode="hero" className="qr-winter-featured-image" src={featuredWinter.image} alt="" />}</div> : <div className="hero-sky" aria-hidden="true">
           {weatherOffer && <WeatherVisual kind={weatherOffer.kind} phase={dayPhase} />}
         </div>}
         <div className="hero-topline">
@@ -1193,7 +1194,7 @@ export default function QRMenu() {
     const tags = tagsForProduct(product, product.menuBuilderTags ?? productTags[product.id]);
     return <article className={`product-card ${isStopped ? "stopped" : ""}`} key={product.id}>
                   <button className="food-photo" style={photoStyle(product)} type="button" onClick={() => openProduct(product)} aria-describedby={tags.length ? `qr-tags-${product.id}` : undefined} aria-label={`${t.openPhoto}: ${product.name}`}>
-                    {product.image ? <img className={photoClass(product)} src={product.image} alt={product.name} loading="lazy" onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
+                    {product.image ? <ProgressiveMenuPhoto backdrop className={photoClass(product)} src={product.image} alt={product.name} loading="lazy" onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
                     {product.image && <span className="zoom-hint">{t.zoom}</span>}
                     {tags.length > 0 && <span className="qr-product-tags" id={`qr-tags-${product.id}`}>
                       {tags.map(tag => <QRPaperTag key={tag} code={tag}/>)}
@@ -1316,14 +1317,14 @@ export default function QRMenu() {
           {(approvedMenuDesign || branch === "BC1") && <button className="modal-close" onClick={requestCloseProduct} aria-label={t.close}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14" /></svg></button>}
           <article ref={productModalCardRef} className={`product-modal-card ${isProductClosing ? "is-closing" : ""}`} key={selectedProduct.id}>
             <div className="modal-photo" style={photoStyle(selectedProduct)}>
-              {selectedProduct.image ? <img className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
+              {selectedProduct.image ? <ProgressiveMenuPhoto mode="detail" backdrop className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
               {approvedMenuDesign && selectedProduct.image && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <button type="button" className="review-photo-open" disabled={isProductClosing}
                 aria-label={language==="ru"?"Открыть фото на весь экран":language==="az"?"Şəkli tam ekranda aç":"View photo full screen"}
                 onClick={event=>{
                   const trigger=event.currentTarget;
                   const photo=trigger.parentElement.querySelector("img");
                   const url=photo?.currentSrc || photo?.src;
-                  if(url && photo.naturalWidth) setDesignPhoto({url,label:selectedProduct.name,trigger});
+                  if(url && photo.naturalWidth) setDesignPhoto({url, source:selectedProduct.image,label:selectedProduct.name,trigger});
                 }} />}
               {!approvedMenuDesign && branch !== "BC1" && <button className="modal-close" onClick={requestCloseProduct} aria-label={t.close}>×</button>}
             </div>
@@ -1350,7 +1351,7 @@ export default function QRMenu() {
                   <div className="pairing-grid">
                     {pairings.map((product) => <article key={product.id}>
                         <button className="pairing-photo" style={photoStyle(product)} onClick={() => openProduct(product)}>
-                          {product.image ? <img className={photoClass(product)} src={product.image} alt={product.name} onError={useRecoveredImageFallback} /> : <span>B&C</span>}
+                          {product.image ? <ProgressiveMenuPhoto mode="compact" backdrop className={photoClass(product)} src={product.image} alt={product.name} onError={useRecoveredImageFallback} /> : <span>B&C</span>}
                         </button>
                         <div><b>{product.name}</b><small>{shownPrice(product)}</small></div>
                         <button className={`pairing-add ${lastAddedId === product.id ? "added" : ""}`} onClick={() => changeQty(product, 1)} aria-label={`${t.add}: ${product.name}`}>+</button>
@@ -1384,7 +1385,7 @@ export default function QRMenu() {
         onClick={() => setDayOfferPhase("closing")}
         aria-label={language === "ru" ? "Закрыть предложение дня" : language === "az" ? "Günün təklifini bağla" : "Close today's offer"}
       >
-        {shownDayOffer.product.image && <img src={shownDayOffer.product.image} alt="" onError={useRecoveredImageFallback} />}
+        {shownDayOffer.product.image && <ProgressiveMenuPhoto mode="hero" src={shownDayOffer.product.image} alt="" onError={useRecoveredImageFallback} />}
         <span className="qr-day-offer-shade" aria-hidden="true" />
         <span className="qr-day-offer-content">
           <small>{shownDayOffer.eyebrow}</small>
@@ -1429,7 +1430,7 @@ function WeatherVisual({ kind, phase }) {
     </div>;
 }
 function OrderLine({ line, controls, onMinus, onPlus }) {
-  return <article className="order-line"><div className="mini-photo" style={photoStyle(line)}>{line.image ? <img className={photoClass(line)} src={line.image} alt="" onError={useRecoveredImageFallback} /> : <span>B&C</span>}</div><div><b>{line.name}</b>{line.bc4Projected && line.option_name && <span>{line.option_name}</span>}<span>{money(line.price)} × {line.qty}</span></div>{controls ? <div className="stepper"><button className="qty-minus" onClick={onMinus} aria-label={`Уменьшить количество ${line.name}`} /><b>{line.qty}</b><button className="qty-plus" onClick={onPlus} aria-label={`Увеличить количество ${line.name}`} /></div> : <strong>{money(line.price * line.qty)}</strong>}</article>;
+  return <article className="order-line"><div className="mini-photo" style={photoStyle(line)}>{line.image ? <ProgressiveMenuPhoto mode="compact" backdrop className={photoClass(line)} src={line.image} alt="" onError={useRecoveredImageFallback} /> : <span>B&C</span>}</div><div><b>{line.name}</b>{line.bc4Projected && line.option_name && <span>{line.option_name}</span>}<span>{money(line.price)} × {line.qty}</span></div>{controls ? <div className="stepper"><button className="qty-minus" onClick={onMinus} aria-label={`Уменьшить количество ${line.name}`} /><b>{line.qty}</b><button className="qty-plus" onClick={onPlus} aria-label={`Увеличить количество ${line.name}`} /></div> : <strong>{money(line.price * line.qty)}</strong>}</article>;
 }
 function Empty({ icon, title, text, action, actionLabel = "Перейти в меню" }) {
   return <div className="empty-state"><span>{icon}</span><h3>{title}</h3><p>{text}</p><button className="outline-button" onClick={action}>{actionLabel}</button></div>;

@@ -115,12 +115,12 @@ export function qrWinterFeatured(products,settings,lang,unavailable=[]){
   const p=products.find(x=>x.id===o.product_id&&x.branches?.includes('BC5')&&!unavailable.includes(x.id)&&x.is_available!==false&&!x.is_stopped);
   const image=qrBuilderImage(p?.image);
   if(!image)return null;
+  if(o.slogan_mode==='full'){
+    if(!qrBuilderLanguages.every(l=>o.slogans[l].length<=winterSloganLimit))return null;
+    return {image,full:o.slogans[lang].trim()?o.slogans[lang]:''};
+  }
   const names=Object.fromEntries(qrBuilderLanguages.map(l=>[l,featuredText(p.menuBuilderCopy?.names?.[l]||p.snapshotCopy?.[l]?.name,72)]));
   if(!qrBuilderLanguages.every(l=>names[l]))return null;
-  if(o.slogan_mode==='full'){
-    if(!qrBuilderLanguages.every(l=>o.slogans[l].trim()&&o.slogans[l].length<=winterSloganLimit))return null;
-    return {image,full:o.slogans[lang]};
-  }
   const ru=o.ru_instrumental||suggestedWinterInstrumental(names.ru);
   if(!ru||/^с\s/i.test(ru))return null;
   const withDish={ru:'с '+ru,az:names.az+' ilə',en:'with '+names.en}[lang];

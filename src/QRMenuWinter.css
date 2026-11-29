@@ -114,3 +114,8 @@ main.app-shell[class] .qr-premium-hero.qr-bc5-winter-featured .hero-reference-ti
 @media (min-width: 890px) {
   .qr-winter-featured-image { object-fit: contain; }
 }
+
+/* The builder allows a featured photo without copy in the active language. */
+main.app-shell[class] .qr-premium-hero.qr-bc5-winter-featured .hero-reference-title:has(> span:empty) {
+  display: none;
+}

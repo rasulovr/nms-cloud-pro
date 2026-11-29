@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { ProgressiveMenuPhoto } from "./ProgressiveMenuPhoto";
 
 export function ApprovedPhotoViewer({photo,language,onDismiss}){
  const ref=useRef(null);
@@ -83,7 +84,7 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
        if(dir){event.preventDefault();event.stopPropagation();if(canMove&dir[0])stepPan(dir[1],dir[2]);}
      }
    }}>
-  <img ref={image} src={photo.url} alt={photo.label} draggable={false} onLoad={applyPan}
+  <ProgressiveMenuPhoto mode="fullscreen" ref={image} src={photo.source || photo.url} seed={photo.url} alt={photo.label} draggable={false} onLoad={applyPan}
     onPointerDown={beginPan} onPointerMove={movePan} onPointerUp={stopPan}
     onPointerCancel={stopPan} onLostPointerCapture={stopPan} />
   <button type="button" onClick={dismiss} aria-label={closeLabel}>×</button>

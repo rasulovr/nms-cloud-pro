@@ -176,7 +176,6 @@ function BranchBuilder({branch}){
     if(p.hidden)issues.push('скрыто');
     else if(!item||item.is_available===false||item.is_stopped)issues.push('недоступно');
     if(!p.hidden&&item&&!qrBuilderImage(item.image))issues.push('нет фото');
-    if(!p.hidden&&item&&names.some(n=>!String(n).trim()))issues.push('не все названия AZ/RU/EN');
     return {...p,item,names,issues};
   }):[];
   const query=winterQuery.trim().toLocaleLowerCase('ru');
@@ -187,7 +186,7 @@ function BranchBuilder({branch}){
     e.preventDefault();
     const next=cleanWinterFeatured(w.enabled?{...w,restore_classic:false}:w);
     if(next.enabled&&!qrWinterFeatured(winterOverlay,next,'ru')){
-      setStatus('Выбери видимое блюдо с фото и названиями AZ/RU/EN. Заполни три полных лозунга: RU, EN и AZ.');
+      setStatus('Выбери видимое и доступное блюдо с фото. Если добавляешь лозунг, максимум 110 символов для каждого языка.');
       return;
     }
     if(await write({...doc,winter_featured:next}))setWinterEdit(null);
@@ -252,7 +251,7 @@ function BranchBuilder({branch}){
       {!matching.length&&<p>Позиций не найдено</p>}{matching.length>limit&&<button type="button" className="small" onClick={()=>setLimit(n=>n+35)}>Показать ещё</button>}</>}
     {loaded&&branch==='BC5'&&tab==='winter'&&<form className="qb-form" onSubmit={saveWinter}>
       <h4>Шапка QR-меню BC5</h4>
-      <p>Фото и название берутся из карточки. Без новой настройки остаётся текущая шапка с глинтвейном. Чтобы вернуть классическую шапку, отключи или очисти выбор, сохрани черновик и опубликуй BC5.</p>
+      <p>Фото берётся из карточки. Лозунг необязателен: если поле языка пустое, гости увидят фото без лозунга. Без новой настройки остаётся текущая шапка с глинтвейном. Чтобы вернуть классическую шапку, отключи или очисти выбор, сохрани черновик и опубликуй BC5.</p>
       <label><input type="checkbox" checked={w.enabled} disabled={busy} onChange={e=>updateWinter({enabled:e.target.checked,restore_classic:!e.target.checked})}/> Показывать выбранное блюдо</label>
       <div className="qb-row">
         <label>Категория блюд<select value={winterCategory} onChange={e=>setWinterCategory(e.target.value)}>
@@ -268,7 +267,7 @@ function BranchBuilder({branch}){
       <p>Найдено позиций: {winterResults.length} из {winterChoices.length}. Недоступные позиции видны в списке с причиной.</p>
       <div><button type="button" className="small" disabled={busy} onClick={()=>updateWinter({enabled:false,product_id:'',slogans:{},restore_classic:true})}>Вернуть исходную шапку</button>{w.restore_classic&&<p>Исходная шапка выбрана. Сохрани черновик и опубликуй BC5.</p>}</div>
       {w.enabled&&winterProduct&&<img width="160" src={winterProduct.image} alt="Фото выбранного блюда из меню"/>}
-      {w.enabled&&winterProduct&&<div className="qb-languages"><b>Полный лозунг</b>{['ru','en','az'].map(l=><label key={l}>{l.toUpperCase()}<input required aria-label={'Полный лозунг '+l.toUpperCase()} maxLength={winterSloganLimit} value={w.slogans?.[l]||''} onChange={e=>updateWinter({slogans:{...w.slogans,[l]:e.target.value}})}/></label>)}</div>}
+      {w.enabled&&winterProduct&&<div className="qb-languages"><b>Полный лозунг (необязательно)</b>{['ru','en','az'].map(l=><label key={l}>{l.toUpperCase()}<input aria-label={'Полный лозунг '+l.toUpperCase()} maxLength={winterSloganLimit} value={w.slogans?.[l]||''} onChange={e=>updateWinter({slogans:{...w.slogans,[l]:e.target.value}})}/></label>)}</div>}
       <div><button type="submit" className="small primary" disabled={busy}>Сохранить в черновик</button></div>
     </form>}
     {loaded&&tab==='offer'&&<form className="qb-form" onSubmit={saveOffer}><h4>Заставка при открытии QR</h4><p>Фотография заполняет экран. Заставка исчезает сама либо по нажатию.</p>
