@@ -1,0 +1,23 @@
+.modal-photo > .qr-truffle-layers-preview {
+  position:absolute; inset:0; z-index:4; box-sizing:border-box;
+  padding-block-end:var(--qr-photo-overlap,38px);
+  background:#100c0a; opacity:0; pointer-events:none; transition:opacity .22s ease;
+}
+.modal-photo > .qr-truffle-layers-preview[data-active="true"] {opacity:1}
+html body .app-shell .bc1-product-detail .modal-photo .qr-truffle-layers-preview img {display:block;object-fit:contain!important;object-position:center!important}
+.modal-photo > .qr-truffle-layers-switch {
+  appearance:none; position:absolute; z-index:6;
+  right:max(12px,env(safe-area-inset-right)); bottom:calc(var(--qr-photo-overlap,38px) + 5px);
+  display:grid; place-items:center; box-sizing:border-box; width:44px; height:44px;
+  min-width:0; min-height:0; padding:0; margin:0; border:0; border-radius:50%;
+  background:transparent; color:#fff; box-shadow:none; isolation:isolate; cursor:pointer;
+}
+.modal-photo > .qr-truffle-layers-switch::before {
+  content:""; position:absolute; inset:5px; z-index:-1; border-radius:inherit;
+  background:#17131179; border:1px solid #fff4; backdrop-filter:blur(2px);
+}
+.modal-photo > .qr-truffle-layers-switch svg {opacity:.88}
+.modal-photo > .qr-truffle-layers-switch[aria-pressed="true"]::before {background:#171311ac}
+.modal-photo > .qr-truffle-layers-switch:focus-visible {outline:2px solid #fff;outline-offset:-3px}
+.modal-photo > .qr-truffle-layers-switch:disabled {cursor:default}
+@media(prefers-reduced-motion:reduce){.modal-photo > .qr-truffle-layers-preview{transition:none}}
