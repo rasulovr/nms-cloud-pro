@@ -19,6 +19,9 @@ const items=projectBC5(JSON.parse(readFileSync(new URL('../src/bc5InPlaceCatalog
 const breakfast=items.find(p=>/səhər|breakfast|завтрак/iu.test(Object.values(p.categoryNames||{}).join(' ')))?.category;
 assert(breakfast);
 const nBreakfast=items.filter(p=>p.category===breakfast).length;
+const lunch=items.find(p=>/salads|салаты/iu.test(Object.values(p.categoryNames||{}).join(' ')))?.category;
+assert(lunch&&lunch!==breakfast);
+const nLunch=items.filter(p=>p.category===lunch).length;
 let draft={revision:0,document:emptyQrBuilder()},live=null;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
@@ -58,10 +61,17 @@ try{
  await form.getByLabel('Начало 1').fill('09:00');
  await form.getByLabel('Окончание 1').fill('13:00');
  await form.getByRole('checkbox',{name:'Пн',exact:true}).check();
- await form.getByLabel('Приоритет').fill('0');
+ assert.equal(await form.getByLabel('Приоритет').count(),0);
  await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
  await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
- assert.deepEqual(draft.document.display_schedule.categories[breakfast],{priority:0,windows:[{days:[0],start:'09:00',end:'13:00'}]});
+ assert.deepEqual(draft.document.display_schedule.categories[breakfast],{priority:null,windows:[{days:[0],start:'09:00',end:'13:00'}]});
+ await form.getByLabel('Категория',{exact:true}).selectOption(lunch);
+ await form.getByRole('button',{name:'+ Интервал',exact:true}).click();
+ await form.getByLabel('Начало 1').fill('13:00');
+ await form.getByLabel('Окончание 1').fill('17:00');
+ await form.getByRole('checkbox',{name:'Пн',exact:true}).check();
+ await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
+ await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
  assert.equal(live,null);
  const guest=await context.newPage();
  guest.on('pageerror',e=>issues.push(e.message));
@@ -78,12 +88,16 @@ try{
  assert.equal(await form.getByLabel('Начало 1').inputValue(),'09:00');
  await guest.reload();
  await cards.first().waitFor();
- const offCount=await cards.count();
- assert.equal(offCount,items.length-nBreakfast);
+ assert.equal(await cards.count(),items.length);
+ assert((await tabs.allTextContents()).some(x=>/завтрак/i.test(x)));
+ assert.doesNotMatch(await tabs.first().textContent(),/завтрак|салаты/i);
  await guest.clock.fastForward(90_000);
  await cards.nth(items.length-1).waitFor();
  assert.equal(await cards.count(),items.length);
  assert.match(await tabs.first().textContent(),/завтрак/i);
+ const firstTitle=async()=>(await cards.first().locator('h3').textContent()).trim().toLocaleLowerCase('ru');
+ const menuNames=category=>items.filter(p=>p.category===category).map(p=>(p.snapshotCopy?.ru?.name||p.name).trim().toLocaleLowerCase('ru'));
+ assert(menuNames(breakfast).includes(await firstTitle())); // All also promotes dish group
  await tabs.first().click();
  assert.equal(await cards.count(),nBreakfast);
  await cards.first().locator('button.food-photo').click();
@@ -91,9 +105,23 @@ try{
  await guest.clock.fastForward(190*60*1000);
  assert.equal(await cards.count(),nBreakfast); // still visible after the legacy breakfast ordering window
  await guest.clock.fastForward(50*60*1000);
- assert.equal(await cards.count(),offCount);
- assert.equal(await guest.locator('.modal-close').count(),0);
- assert(!(await tabs.allTextContents()).some(x=>/завтрак/i.test(x)));
+ assert.equal(await cards.count(),nBreakfast);
+ assert.equal(await guest.locator('.modal-close').count(),1); // selected category and dish stay valid
+ assert.match(await tabs.first().textContent(),/салаты/i);
+ assert.match(await tabs.last().textContent(),/завтрак/i);
+ await guest.locator('.modal-close').click();
+ await guest.locator('.modal-close').waitFor({state:'detached'});
+ await guest.getByRole('button',{name:'Категории',exact:true}).click();
+ await guest.getByRole('dialog',{name:'Категории',exact:true}).getByRole('button',{name:'Все',exact:true}).click();
+ assert.equal(await cards.count(),items.length);
+ assert(menuNames(lunch).includes(await firstTitle()));
+ await tabs.first().click();
+ assert.equal(await cards.count(),nLunch);
+ await form.getByRole('button',{name:'Сбросить расписание'}).click();
+ await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
+ await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
+ assert.equal(draft.document.display_schedule.categories[breakfast],undefined);
+ assert(live.document.display_schedule.categories[breakfast]);
  assert.deepEqual(issues,[]);
- console.log('PASS real QR admin & guest, BC5 mobile: category shortcut, draft validation, publish/reload, no draft leak, automatic 09:00 show/13:00 hide including All and open dish, priority, no browser errors.');
+ console.log('PASS real QR admin & guest, BC5 mobile: category shortcut, draft validation, publish/reload, no draft leak, automatic breakfast/lunch reordering at 09:00/13:00; category and open dish stay available; reset, no browser errors.');
 }finally{await browser.close();await server.close();}

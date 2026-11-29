@@ -20,7 +20,7 @@ import "./ApprovedQRMenuDesign.css";
 import {projectBC5,adjustBowl,bowlLine,bowlOptions} from "./bc5MenuProjection.mjs";
 import "./bc5Bowl.css";
 import { isNewProduct, tagsForProduct } from "./qrMenuTags.mjs";
-import {cleanQrDisplaySchedule,qrBakuSlot,qrIsScheduledNovelty,qrOfferDisplay,qrProductDisplay} from "./qrDisplaySchedule.mjs";
+import {cleanQrDisplaySchedule,qrBakuSlot,qrIsScheduledNovelty,qrOfferDisplay,qrProductDisplay,qrCategoryPlacement} from "./qrDisplaySchedule.mjs";
 import { qrMenuDisplayLocale, qrMenuTitle } from "./qrMenuTitle.mjs";
 import { qrBuilderOverlay, qrBuilderLocalize, qrBuilderOffer,qrWinterFeatured, qrBuilderText, qrBuilderApplyOrder } from "./qrMenuBuilder.mjs";
 import QRPaperTag from "./QRPaperTag";
@@ -674,14 +674,13 @@ export default function QRMenu() {
     product.id === "4cf13bd6-975c-4123-b944-474944a95af2" && product.branches.includes(branch)
     && !unavailable.includes(product.id) && Number.isFinite(product.price) && product.price >= 0):undefined,
     [localizedProducts, branch, unavailable,offerDisplay]);
-  const categoryPriorities=useMemo(()=>new Map(Object.entries(displaySchedule.categories).filter(([,rule])=>rule.priority!==null).map(([name,rule])=>[name,rule.priority])),[displaySchedule]);
   const categories = useMemo(() => {
     const present = [...new Set(scheduledProducts.filter((p) => p.branches.includes(branch)).map((p) => p.category))];
     const baseline = cartOnly ? present : present.sort((a,b)=>contextualRank(a,contextualCategoryOrder)-contextualRank(b,contextualCategoryOrder));
     const grouped = cartOnly ? baseline : [...baseline.filter(name=>!isExtraCategory({category:name})),...baseline.filter(name=>isExtraCategory({category:name}))];
-    grouped.sort((a,b)=>(categoryPriorities.get(a)??1000)-(categoryPriorities.get(b)??1000));
+    grouped.sort((a,b)=>qrCategoryPlacement(displaySchedule,a,scheduleSlot)-qrCategoryPlacement(displaySchedule,b,scheduleSlot));
     return ["Все",...grouped];
-  }, [scheduledProducts,branch,contextualCategoryOrder,cartOnly,categoryPriorities]);
+  }, [scheduledProducts,branch,contextualCategoryOrder,cartOnly,displaySchedule,scheduleSlot]);
   const activeCategory=categories.includes(category)?category:"Все";
   useEffect(()=>{if(!loading&&category!==activeCategory)setCategory(activeCategory);},[loading,category,activeCategory]);
   useEffect(()=>{
@@ -715,7 +714,7 @@ export default function QRMenu() {
   }), builderLive);
     return ordered.sort((a,b)=>{
       const av=productDisplay.get(a.id),bv=productDisplay.get(b.id);
-      if(activeCategory==="Все"&&av.categoryPriority!==bv.categoryPriority)return av.categoryPriority-bv.categoryPriority;
+      if(activeCategory==="Все"&&av.categoryPlacement!==bv.categoryPlacement)return av.categoryPlacement-bv.categoryPlacement;
       return av.itemPriority===bv.itemPriority?0:av.itemPriority-bv.itemPriority;
     });
   }, [localizedProducts, branch, activeCategory, mealMoment, contextualCategoryOrder,builderLive,productDisplay]);

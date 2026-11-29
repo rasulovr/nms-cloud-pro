@@ -38,7 +38,9 @@ export function cleanQrDisplaySchedule(raw) {
 export function updateQrDisplaySchedule(raw,scope,id,rule) {
   const next=cleanQrDisplaySchedule(raw);
   if (['categories','new_items','offer_items'].includes(scope)&&typeof id==='string'&&safeKey(id)) {
-    if (rule) next[scope][id]=rule;
+    if (rule) next[scope][id]=scope==='categories'
+      ? {...rule,priority:next[scope][id]?.priority??null} // preserve legacy data, no longer used for placement
+      : rule;
     else delete next[scope][id];
   } else if (['new','special'].includes(scope)) {
     if (rule) next[scope]=rule;
@@ -69,13 +71,17 @@ const own = (o,k) => o && Object.hasOwn(o,k) ? o[k] : undefined;
 export function qrIsScheduledNovelty(product, tags, isNewProduct) {
   return Boolean(product.menuBuilderNew||isNewProduct(product)||(product.menuBuilderTags??tags?.[product.id])?.includes?.('new'));
 }
+export function qrCategoryPlacement(schedule,category,slot) {
+  const rule=own(schedule.categories,category);
+  if(!rule?.windows?.length) return 1; // usual order
+  return qrRuleShows(rule,slot)?0:2; // promote inside; rank below usual outside
+}
 export function qrProductDisplay(schedule, product, novelty, slot) {
-  const category = own(schedule.categories,product.category);
   const newItem = own(schedule.new_items,product.id);
   const newGroup=novelty?schedule.new:null;
   return {
-    visible:qrRuleShows(category,slot)&&qrRuleShows(newGroup,slot)&&qrRuleShows(newItem,slot),
-    categoryPriority:category?.priority??Infinity,
+    visible:qrRuleShows(newGroup,slot)&&qrRuleShows(newItem,slot),
+    categoryPlacement:qrCategoryPlacement(schedule,product.category,slot),
     itemPriority:newItem?.priority??newGroup?.priority??Infinity,
   };
 }
