@@ -48,8 +48,10 @@ const hotCoffeeByBranch = {
     "7d849447-8b05-449a-8b78-17d3486ea1cf": "espresso"
   }
 };
+const coffeeCutawaysEnabled = false;
+
 export function qrCoffeePhotoLayersFor(branch, product) {
-  if (!product?.image) return null;
+  if (!coffeeCutawaysEnabled || !product?.image) return null;
   const items = Object.hasOwn(hotCoffeeByBranch, branch) ? hotCoffeeByBranch[branch] : null;
   const drink = items && Object.hasOwn(items, product.id) ? items[product.id] : null;
   if (!drink) return null;
