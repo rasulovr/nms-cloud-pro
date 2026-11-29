@@ -12,6 +12,7 @@ import "./QRMenuPhotoOpen.css";
 import "./QRMenuSchedule.css";
 import "./QRMenuProductDetail.css";
 import QRTrufflePhotoLayers from "./QRTrufflePhotoLayers";
+import {qrCoffeePhotoLayersFor} from "./qrCoffeePhotoLayers.mjs";
 import {qrTruffleLayersFor} from "./qrTrufflePhotoLayers.mjs";
 import BC1ProductFacts from "./BC1ProductFacts";
 import {qrProductFacts,productFactsForLocale,isBC5Truffle,isLemonButterChicken} from "./qrProductFacts.mjs";
@@ -719,6 +720,8 @@ export default function QRMenu() {
     });
   }, [localizedProducts, branch, activeCategory, mealMoment, contextualCategoryOrder,builderLive,productDisplay]);
   const cartTotal = cartOnly ? cart.reduce((sum, item) => sum + item.unitCents * item.qty, 0) / 100 : cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const coffeeLayers = qrCoffeePhotoLayersFor(branch,selectedProduct,language);
+  const photoLayers = coffeeLayers?.source || qrTruffleLayersFor(branch,selectedProduct);
   const bc4ModalLine = selectedProduct?.bc5Bowl ? bowlLine(selectedProduct,bowlCounts,language,true) : selectedBC4(selectedProduct, bc4Variant);
   const hasPaidBC4Item = cart.some(item => item.bc4Projected && !item.addon);
   const categoriesLabel = language === "ru" ? "Категории" : language === "az" ? "Kateqoriyalar" : "Categories";
@@ -1350,9 +1353,9 @@ export default function QRMenu() {
           <article ref={productModalCardRef} className={`product-modal-card ${isProductClosing ? "is-closing" : ""}`} key={selectedProduct.id}>
             <div className="modal-photo" style={photoStyle(selectedProduct)}>
               {selectedProduct.image ? <ProgressiveMenuPhoto mode="detail" backdrop className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
-              {approvedMenuDesign && qrTruffleLayersFor(branch,selectedProduct) && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <QRTrufflePhotoLayers
-                language={language} disabled={isProductClosing} onOpen={trigger=>setDesignPhoto({
-                  source:qrTruffleLayersFor(branch,selectedProduct),label:selectedProduct.name,trigger,fit:"contain"
+              {approvedMenuDesign && photoLayers && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <QRTrufflePhotoLayers
+                language={language} coffee={Boolean(coffeeLayers)} disabled={isProductClosing} onOpen={trigger=>setDesignPhoto({
+                  source:photoLayers,label:coffeeLayers?.caption || selectedProduct.name,caption:coffeeLayers?.caption,trigger,fit:"contain"
                 })} />}
               {approvedMenuDesign && selectedProduct.image && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <button type="button" className="review-photo-open" disabled={isProductClosing}
                 aria-label={language==="ru"?"Открыть фото на весь экран":language==="az"?"Şəkli tam ekranda aç":"View photo full screen"}

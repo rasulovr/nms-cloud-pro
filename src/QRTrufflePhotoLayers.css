@@ -44,3 +44,10 @@ dialog.review-full-photo .qr-truffle-load:empty {
   dialog.review-full-photo .qr-truffle-load:empty {animation:qrTruffleLoad .9s linear infinite}
 }
 @keyframes qrTruffleLoad {to{transform:rotate(360deg)}}
+
+.qr-photo-layer-caption {
+  position:absolute; top:max(14px, calc(env(safe-area-inset-top,0px) + 6px));
+  left:max(14px, calc(env(safe-area-inset-left,0px) + 6px)); pointer-events:none;
+  border-radius:999px; background:#171311cb; color:#fff; padding:7px 12px;
+  font-size:13px; line-height:1.3;
+}
