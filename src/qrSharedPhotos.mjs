@@ -25,6 +25,9 @@ export function shareQrDishPhoto(product, branch, protectedImage = false) {
     return { ...product, image: chestnutSoupPhoto };
   }
   if (protectedImage) return product;
+  if (branch === 'BC5' && product.id === '3:51:cheese-balls' && product.image === 'https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-archive/v1/b435990b4e077cd2949f9fe33252051c73e3284e40a808b115e9528a6eb98c96.jpg') {
+    return { ...product, image: '/menu/mozzarella-cheese-balls-torn-v1.webp' };
+  }
   if (branch === 'BC5' && chestnutSoupImages.has(product.id) && chestnutSoupImages.get(product.id) === product.image) {
     return { ...product, image: chestnutSoupPhoto };
   }
