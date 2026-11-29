@@ -1,7 +1,15 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
-import { ProgressiveMenuPhoto } from "./ProgressiveMenuPhoto";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { prepareMenuHeroPhoto, ProgressiveMenuPhoto } from "./ProgressiveMenuPhoto";
 
 export function ApprovedPhotoViewer({photo,language,onDismiss}){
+ const fitWhole=photo.fit==="contain";
+ const [fitImage,setFitImage]=useState(undefined);
+ useEffect(()=>{
+   if(!fitWhole)return;
+   let active=true;
+   void prepareMenuHeroPhoto(photo.source).then(url=>{if(active)setFitImage(url);});
+   return()=>{active=false;};
+ },[fitWhole,photo.source]);
  const ref=useRef(null);
  const closing=useRef(false);
  const closeTimer=useRef(null);
@@ -45,10 +53,10 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
    setCanMove((pos.x> -maxX+.5?1:0)|(pos.x<maxX-.5?2:0)|(pos.y> -maxY+.5?4:0)|(pos.y<maxY-.5?8:0));
  };
  useLayoutEffect(()=>{
-   if(typeof ResizeObserver==="undefined"||!image.current)return;
+   if(fitWhole||typeof ResizeObserver==="undefined"||!image.current)return;
    const observer=new ResizeObserver(applyPan);observer.observe(image.current);
    return ()=>observer.disconnect();
- },[]);
+ },[fitWhole]);
  const beginPan=event=>{
    const pos=pan.current;
    if(closing.current||!event.isPrimary||event.button!==0||pos.pointer!==null)return;
@@ -75,24 +83,29 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
  ];
  const locale=language==="ru"?0:language==="az"?1:2;
  const closeLabel=language==="ru"?"Закрыть фото":language==="az"?"Şəkli bağla":"Close photo";
- return <dialog ref={ref} className="review-full-photo" aria-label={photo.label}
+ const loadingLabel=["Загрузка фото","Şəkil yüklənir","Loading photo"][locale];
+ const failedLabel=["Не удалось загрузить фото","Şəkli yükləmək alınmadı","Could not load the photo"][locale];
+ return <dialog ref={ref} className="review-full-photo" aria-label={photo.label} data-photo-fit={fitWhole?"contain":undefined}
    onCancel={event=>{event.preventDefault();dismiss();}}
    onKeyDown={event=>{
      if(event.key==="Escape"){event.preventDefault();event.stopPropagation();dismiss();}
-     if(event.key.startsWith("Arrow")){
+     if(!fitWhole&&event.key.startsWith("Arrow")){
        const dir=dirs.find(x=>x[3]===event.key.slice(5).toLowerCase());
        if(dir){event.preventDefault();event.stopPropagation();if(canMove&dir[0])stepPan(dir[1],dir[2]);}
      }
    }}>
-  <ProgressiveMenuPhoto mode="fullscreen" ref={image} src={photo.source || photo.url} seed={photo.url} alt={photo.label} draggable={false} onLoad={applyPan}
+  {fitWhole ? (fitImage
+    ? <img src={fitImage} alt={photo.label} draggable={false} />
+    : <span className="qr-truffle-load" role="status" aria-label={fitImage===null?failedLabel:loadingLabel}>{fitImage===null?failedLabel:null}</span>)
+    : <ProgressiveMenuPhoto mode="fullscreen" ref={image} src={photo.source || photo.url} seed={photo.url} alt={photo.label} draggable={false} onLoad={applyPan}
     onPointerDown={beginPan} onPointerMove={movePan} onPointerUp={stopPan}
-    onPointerCancel={stopPan} onLostPointerCapture={stopPan} />
+    onPointerCancel={stopPan} onLostPointerCapture={stopPan} />}
   <button type="button" onClick={dismiss} aria-label={closeLabel}>×</button>
-  <div className="review-photo-directions" role="group" aria-label={["Перемещение фото","Şəkli hərəkət etdir","Move photo"][locale]}>
+  {!fitWhole && <div className="review-photo-directions" role="group" aria-label={["Перемещение фото","Şəkli hərəkət etdir","Move photo"][locale]}>
     {dirs.map(([bit,x,y,key,icon,labels])=><button key={key} type="button" data-move={key} aria-disabled={!(canMove&bit)} aria-label={labels[locale]} onClick={()=>{if(canMove&bit)stepPan(x,y);}}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
     </button>)}
-  </div>
+  </div>}
  </dialog>;
 }
 

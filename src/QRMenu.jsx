@@ -1351,15 +1351,17 @@ export default function QRMenu() {
           <article ref={productModalCardRef} className={`product-modal-card ${isProductClosing ? "is-closing" : ""}`} key={selectedProduct.id}>
             <div className="modal-photo" style={photoStyle(selectedProduct)}>
               {selectedProduct.image ? <ProgressiveMenuPhoto mode="detail" backdrop className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
-              {approvedMenuDesign && qrTruffleLayersFor(branch,selectedProduct) && <QRTrufflePhotoLayers language={language} disabled={isProductClosing} />}
+              {approvedMenuDesign && qrTruffleLayersFor(branch,selectedProduct) && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <QRTrufflePhotoLayers
+                language={language} disabled={isProductClosing} onOpen={trigger=>setDesignPhoto({
+                  source:qrTruffleLayersFor(branch,selectedProduct),label:selectedProduct.name,trigger,fit:"contain"
+                })} />}
               {approvedMenuDesign && selectedProduct.image && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <button type="button" className="review-photo-open" disabled={isProductClosing}
                 aria-label={language==="ru"?"Открыть фото на весь экран":language==="az"?"Şəkli tam ekranda aç":"View photo full screen"}
                 onClick={event=>{
                   const trigger=event.currentTarget;
-                  const layers=trigger.parentElement.querySelector('.qr-truffle-layers-preview[data-active="true"] img');
-                  const photo=layers?.naturalWidth?layers:trigger.parentElement.querySelector("img");
+                  const photo=trigger.parentElement.querySelector("img");
                   const url=photo?.currentSrc || photo?.src;
-                  if(url && photo.naturalWidth) setDesignPhoto({url, source:photo===layers?url:selectedProduct.image,label:selectedProduct.name,trigger});
+                  if(url && photo.naturalWidth) setDesignPhoto({url, source:selectedProduct.image,label:selectedProduct.name,trigger});
                 }} />}
               {!approvedMenuDesign && branch !== "BC1" && <button className="modal-close" onClick={requestCloseProduct} aria-label={t.close}>×</button>}
             </div>

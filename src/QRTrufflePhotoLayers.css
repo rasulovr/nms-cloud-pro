@@ -1,10 +1,3 @@
-.modal-photo > .qr-truffle-layers-preview {
-  position:absolute; inset:0; z-index:4; box-sizing:border-box;
-  padding-block-end:var(--qr-photo-overlap,38px);
-  background:#100c0a; opacity:0; pointer-events:none; transition:opacity .22s ease;
-}
-.modal-photo > .qr-truffle-layers-preview[data-active="true"] {opacity:1}
-html body .app-shell .bc1-product-detail .modal-photo .qr-truffle-layers-preview img {display:block;object-fit:contain!important;object-position:center!important}
 .modal-photo > .qr-truffle-layers-switch {
   appearance:none; position:absolute; z-index:6;
   right:max(12px,env(safe-area-inset-right)); bottom:calc(var(--qr-photo-overlap,38px) + 5px);
@@ -17,7 +10,30 @@ html body .app-shell .bc1-product-detail .modal-photo .qr-truffle-layers-preview
   background:#17131179; border:1px solid #fff4; backdrop-filter:blur(2px);
 }
 .modal-photo > .qr-truffle-layers-switch svg {opacity:.88}
-.modal-photo > .qr-truffle-layers-switch[aria-pressed="true"]::before {background:#171311ac}
 .modal-photo > .qr-truffle-layers-switch:focus-visible {outline:2px solid #fff;outline-offset:-3px}
 .modal-photo > .qr-truffle-layers-switch:disabled {cursor:default}
-@media(prefers-reduced-motion:reduce){.modal-photo > .qr-truffle-layers-preview{transition:none}}
+
+/* The exploded view needs all its artwork visible, unlike normal full-bleed photos. */
+dialog.review-full-photo[open][data-photo-fit="contain"] {
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  padding: max(72px, calc(env(safe-area-inset-top,0px) + 64px))
+    max(24px, calc(env(safe-area-inset-right,0px) + 12px))
+    max(24px, calc(env(safe-area-inset-bottom,0px) + 12px))
+    max(24px, calc(env(safe-area-inset-left,0px) + 12px));
+}
+dialog.review-full-photo[data-photo-fit="contain"] > img {
+  position:static; display:block; width:100%; height:100%; min-width:0; min-height:0;
+  object-fit:contain; object-position:center; cursor:default; touch-action:auto;
+}
+dialog.review-full-photo[data-photo-fit="contain"] > button {
+  top:max(12px, calc(env(safe-area-inset-top,0px) + 4px));
+  right:max(12px, calc(env(safe-area-inset-right,0px) + 4px));
+}
+dialog.review-full-photo .qr-truffle-load {align-self:center;justify-self:center}
+dialog.review-full-photo .qr-truffle-load:empty {
+  width:26px;height:26px;border:2px solid #fff4;border-top-color:#fff;border-radius:50%;
+}
+@media(prefers-reduced-motion:no-preference) {
+  dialog.review-full-photo .qr-truffle-load:empty {animation:qrTruffleLoad .9s linear infinite}
+}
+@keyframes qrTruffleLoad {to{transform:rotate(360deg)}}
