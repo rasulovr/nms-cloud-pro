@@ -13,17 +13,24 @@
 .modal-photo > .qr-truffle-layers-switch:focus-visible {outline:2px solid #fff;outline-offset:-3px}
 .modal-photo > .qr-truffle-layers-switch:disabled {cursor:default}
 
-/* The exploded view needs all its artwork visible, unlike normal full-bleed photos. */
+/* Keep the entire layers photo at its natural ratio, edge to edge. */
 dialog.review-full-photo[open][data-photo-fit="contain"] {
   grid-template: minmax(0,1fr) / minmax(0,1fr);
-  padding: max(72px, calc(env(safe-area-inset-top,0px) + 64px))
-    max(24px, calc(env(safe-area-inset-right,0px) + 12px))
-    max(24px, calc(env(safe-area-inset-bottom,0px) + 12px))
-    max(24px, calc(env(safe-area-inset-left,0px) + 12px));
+  padding:0;
+  background:linear-gradient(#150f0b,#2d140a);
 }
-dialog.review-full-photo[data-photo-fit="contain"] > img {
-  position:static; display:block; width:100%; height:100%; min-width:0; min-height:0;
-  object-fit:contain; object-position:center; cursor:default; touch-action:auto;
+dialog.review-full-photo[data-photo-fit="contain"] .qr-truffle-scroll {
+  display:flex; flex-direction:column; width:100%; height:100%; min-height:0;
+  overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain;
+  touch-action:pan-y pinch-zoom; scrollbar-width:none;
+}
+dialog.review-full-photo[data-photo-fit="contain"] .qr-truffle-scroll::-webkit-scrollbar {display:none}
+dialog.review-full-photo[data-photo-fit="contain"] .qr-truffle-scroll:focus-visible {
+  outline:2px solid #fff9; outline-offset:-2px;
+}
+dialog.review-full-photo[data-photo-fit="contain"] .qr-truffle-scroll > img {
+  display:block; flex:none; width:100%; height:auto; max-width:none; max-height:none;
+  margin-block:auto; object-fit:contain; user-select:none; -webkit-user-drag:none;
 }
 dialog.review-full-photo[data-photo-fit="contain"] > button {
   top:max(12px, calc(env(safe-area-inset-top,0px) + 4px));

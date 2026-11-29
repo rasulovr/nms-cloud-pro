@@ -95,12 +95,14 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
      }
    }}>
   {fitWhole ? (fitImage
-    ? <img src={fitImage} alt={photo.label} draggable={false} />
+    ? <div className="qr-truffle-scroll" key={fitImage} tabIndex={0} aria-label={photo.label}>
+        <img src={fitImage} alt={photo.label} draggable={false} />
+      </div>
     : <span className="qr-truffle-load" role="status" aria-label={fitImage===null?failedLabel:loadingLabel}>{fitImage===null?failedLabel:null}</span>)
     : <ProgressiveMenuPhoto mode="fullscreen" ref={image} src={photo.source || photo.url} seed={photo.url} alt={photo.label} draggable={false} onLoad={applyPan}
     onPointerDown={beginPan} onPointerMove={movePan} onPointerUp={stopPan}
     onPointerCancel={stopPan} onLostPointerCapture={stopPan} />}
-  <button type="button" onClick={dismiss} aria-label={closeLabel}>×</button>
+  <button type="button" onClick={dismiss} aria-label={closeLabel} autoFocus={fitWhole}>×</button>
   {!fitWhole && <div className="review-photo-directions" role="group" aria-label={["Перемещение фото","Şəkli hərəkət etdir","Move photo"][locale]}>
     {dirs.map(([bit,x,y,key,icon,labels])=><button key={key} type="button" data-move={key} aria-disabled={!(canMove&bit)} aria-label={labels[locale]} onClick={()=>{if(canMove&bit)stepPan(x,y);}}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
