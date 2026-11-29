@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {qrPositionEffectiveImage,qrPositionOriginal,qrPositionPhotoEdit,qrPositionUploadType} from '../src/qrPositionPhoto.mjs';
+import archive from '../src/qrArchivedImageIndex.mjs';
+import shared from '../src/qrSharedPhotoIndex.mjs';
+import {qrPhotoVariants} from '../src/qrPhotoVariants.mjs';
+const [key,object]=Object.entries(archive)[0];
+const old='https://cdn-2.clopos.com/'+key+'/card32@3x.jpg';
+const own='https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/menu-images/qr-archive/v1/'+object;
+assert.equal(qrPositionEffectiveImage('x','BC4',old),own);
+const [branch,products]=Object.entries(shared)[0];
+const [id,[input,common]]=Object.entries(products)[0];
+assert.equal(qrPositionEffectiveImage(id,branch,input),common);
+assert.equal(qrPositionEffectiveImage(id,branch,input,true),input);
+const file=qrPositionOriginal(old,'Курица в лимонном соусе');
+assert.equal(file.url,own);
+assert.equal(new URL(file.href).searchParams.get('download'),file.filename);
+assert.equal(new URL(file.href).pathname,new URL(own).pathname);
+assert.ok(!file.href.includes('/render/image/'));
+assert.ok(qrPhotoVariants(file.url).medium.includes('width=480'));
+assert.equal(qrPositionOriginal('https://app.rms.rest/menu/recovered/image.webp').url,'/menu/recovered/image.webp');
+for(const url of ['//app.rms.rest/menu/file.jpg','https://other.example/external.jpg','data:image/svg+xml,','https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/render/image/public/menu-images/f.jpg','https://meqttgiksyuyffuoghwx.supabase.co/storage/v1/object/public/other/f.jpg']) {
+  assert.equal(qrPositionOriginal(url),null);
+}
+assert.equal(qrPositionPhotoEdit(old).value,own);
+assert.equal(qrPositionPhotoEdit('https://other.example/img.jpg','https://other.example/img.jpg').legacy,true);
+assert.ok(qrPositionPhotoEdit('https://other.example/img.jpg','').error);
+assert.equal(qrPositionUploadType({type:'image/png',size:342}).ext,'png');
+assert.ok(qrPositionUploadType({type:'image/svg+xml',size:342}).error);
+assert.ok(qrPositionUploadType({type:'image/png',size:26*1024*1024}).error);
+console.log('Archived and shared photos, original bytes URL, private-bucket rejection and uploads passed.');

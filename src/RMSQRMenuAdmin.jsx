@@ -17,6 +17,8 @@ import { supabase } from './supabase'
 import { localizeProduct } from './qrMenuTranslations'
 import './RMSQRMenuAdmin.css'
 import QRMenuBuilderAdmin from './QRMenuBuilderAdmin'
+import QRPositionPhoto from './QRPositionPhoto'
+import { qrPositionEffectiveImage, qrPositionPhotoEdit } from './qrPositionPhoto.mjs'
 
 const fmt = (n) => Number(n || 0).toFixed(2)
 const QR_MENU_PUBLIC_ORIGIN = 'https://app.rms.rest'
@@ -185,6 +187,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   const [selectedBranchConfig, setSelectedBranchConfig] = useState({})
   const [editingProduct, setEditingProduct] = useState(null)
   const [productDraft, setProductDraft] = useState(null)
+  const [positionPhotoBusy, setPositionPhotoBusy] = useState(false)
   const [infoBranchName, setInfoBranchName] = useState('')
   const [backgroundTheme, setBackgroundTheme] = useState('travertine')
   const [specialOffer, setSpecialOffer] = useState(defaultSpecialOffer)
@@ -380,7 +383,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       category: p.category_name || p.category || 'Menu',
       description: p.description || p.desc || '',
       price: Number(p.price ?? p.sale_price ?? p.menu_price ?? 0),
-      image_url: p.image_url || p.photo_url || p.image || '',
+      image_url: qrPositionEffectiveImage(p.id, '', p.image_url || p.photo_url || p.image, true),
       is_active: p.is_active !== false,
       is_available: p.is_available !== false,
       is_stop: p.is_stop === true
@@ -538,14 +541,14 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     const overrides = config.overrides && typeof config.overrides === 'object' ? config.overrides : {}
     const rows = (menuResult.data || []).map(normalizeProduct).map(product => {
       const custom = overrides[String(product.id)]
-      if (!custom || typeof custom !== 'object') return product
+      if (!custom || typeof custom !== 'object') return { ...product, image_url: qrPositionEffectiveImage(product.id, branchId, product.image_url) }
       const customRu = custom.translations?.ru || {}
       return {
         ...product,
         ...custom,
         name: customRu.name || custom.name || product.name,
         description: customRu.description || custom.description || product.description,
-        image_url: custom.image_url || custom.image || product.image_url,
+        image_url: qrPositionEffectiveImage(product.id, branchId, custom.image_url || custom.image || product.image_url, Boolean(custom.image_url || custom.image)),
         translations: custom.translations || product.translations
       }
     })
@@ -576,7 +579,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       description: product.description || '',
       category: product.category || '',
       price: Number(product.price || 0),
-      image_url: product.image_url || '',
+      image_url: qrPositionEffectiveImage(product.id, selectedMenuBranch, product.image_url, true),
+      initialImage: qrPositionEffectiveImage(product.id, selectedMenuBranch, product.image_url, true),
       options_text: Array.isArray(product.options) ? product.options.join('\n') : '',
       translations: {
         ru: { name: translations.ru?.name || product.name || '', description: translations.ru?.description || product.description || '' },
@@ -586,16 +590,10 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     })
   }
 
-  async function handleProductImage(file) {
-    if (!file) return
-    setMsg('Загружаю фото позиции...')
-    const image_url = await uploadImageFile(file, 'menu')
-    setProductDraft(current => current ? { ...current, image_url } : current)
-    setMsg('Фото добавлено. Нажмите «Сохранить позицию».')
-  }
-
   async function saveProductOverride() {
-    if (!productDraft?.id) return
+    if (!productDraft?.id || positionPhotoBusy) return
+    const photo = qrPositionPhotoEdit(productDraft.image_url, productDraft.initialImage)
+    if (photo.error) { setMsg(photo.error); return }
     const { data, error: readError } = await supabase
       .from('rms_qr_tables')
       .select('qr_code_url')
@@ -612,15 +610,19 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     const savedIds = Array.isArray(config.ids) ? config.ids.map(String).filter(id => currentIds.has(id)) : []
     const ids = savedIds.length ? savedIds : currentItems.map(product => String(product.id))
     const overrides = { ...(config.overrides || {}) }
+    const previousOverride = overrides[String(productDraft.id)] || {}
+    const changedPhoto = !photo.legacy && (photo.value !== productDraft.initialImage || Boolean(previousOverride.image || previousOverride.image_url))
     overrides[String(productDraft.id)] = {
+      ...previousOverride,
       name: productDraft.translations?.ru?.name || productDraft.name || '',
       description: productDraft.translations?.ru?.description || productDraft.description || '',
       category: productDraft.category || 'Menu',
       price: Number(productDraft.price || 0),
-      image_url: productDraft.image_url || '',
+      ...(changedPhoto ? { image_url: photo.value } : {}),
       options: String(productDraft.options_text || '').split('\n').map(value => value.trim()).filter(Boolean),
       translations: productDraft.translations || {}
     }
+    if (changedPhoto) delete overrides[String(productDraft.id)].image
     const nextConfig = { ...config, version: 2, source_branch: selectedMenuBranch, ids, overrides }
     const { error } = await supabase.from('rms_qr_tables').upsert({
       branch_id: selectedMenuBranch,
@@ -636,7 +638,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     setActiveBranchProducts(current => (current || []).map(product => String(product.id) === String(productDraft.id) ? {
       ...product,
       ...overrides[String(productDraft.id)],
-      image_url: overrides[String(productDraft.id)].image_url || product.image_url
+      image_url: changedPhoto && photo.value ? photo.value : product.image_url
     } : product))
     setEditingProduct(null)
     setProductDraft(null)
@@ -1023,9 +1025,9 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                     <div className="qr-product-modal-basics">
                       <label><span>Категория</span><input value={productDraft.category || ''} onChange={e => setProductDraft(current => ({ ...current, category: e.target.value }))} /></label>
                       <label><span>Цена, ₼</span><input type="number" min="0" step="0.01" value={productDraft.price ?? ''} onChange={e => setProductDraft(current => ({ ...current, price: e.target.value }))} /></label>
-                      <label><span>Фото</span><input type="file" accept="image/*" onChange={e => handleProductImage(e.target.files?.[0])} /></label>
-                      <label><span>Ссылка на фото</span><input value={productDraft.image_url || ''} onChange={e => setProductDraft(current => ({ ...current, image_url: e.target.value }))} /></label>
+                      <label><span>Ссылка на фото</span><input value={productDraft.image_url || ''} disabled={positionPhotoBusy} onChange={e => setProductDraft(current => ({ ...current, image_url: e.target.value }))} /></label>
                     </div>
+                    <QRPositionPhoto key={productDraft.id} source={productDraft.image_url} name={productDraft.translations?.ru?.name || productDraft.name} onBusy={setPositionPhotoBusy} onUpload={image_url => setProductDraft(current => current ? { ...current, image_url } : current)} />
 
                     <label className="qr-product-modal-options"><span>Состав / варианты (каждая строка отдельно)</span><textarea rows="2" value={productDraft.options_text || ''} onChange={e => setProductDraft(current => ({ ...current, options_text: e.target.value }))} /></label>
 
@@ -1042,7 +1044,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
                   <footer className="qr-product-modal-footer">
                     <button type="button" className="small" onClick={() => { setEditingProduct(null); setProductDraft(null) }}>{ui.cancel}</button>
-                    <button type="button" className="small primary" onClick={saveProductOverride}>{ui.save}</button>
+                    <button type="button" className="small primary" disabled={positionPhotoBusy} onClick={saveProductOverride}>{ui.save}</button>
                   </footer>
                 </section>
               </div>

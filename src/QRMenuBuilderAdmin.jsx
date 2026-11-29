@@ -7,6 +7,8 @@ import QRPaperTag from './QRPaperTag';
 import {tagLabels,tagCodes,tagsForProduct} from './qrMenuTags.mjs';
 import {emptyQrBuilder,cleanQrBuilder,qrBuilderBranches,qrBuilderLanguages,qrBuilderText,qrBuilderImage,qrBuilderApplyOrder,qrBuilderMoveRow,qrBuilderTransferOrder,qrBuilderOverlay,cleanWinterFeatured,qrWinterFeatured,winterSloganForm,winterSloganLimit} from './qrMenuBuilder.mjs';
 import './QRMenuBuilderAdmin.css';
+import QRPositionPhoto from './QRPositionPhoto';
+import {qrPositionEffectiveImage,qrPositionPhotoEdit} from './qrPositionPhoto.mjs';
 import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory} from './qrMenuCategoryDeletion.mjs';
 import {productFactsKey,productFactsForm,parseProductFacts,qrProductFacts} from './qrProductFacts.mjs';
 
@@ -51,6 +53,7 @@ function BranchBuilder({branch}){
   const [tab,setTab]=useState('items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
   const [editId,setEditId]=useState(''),[edit,setEdit]=useState(blank);
+  const [photoBusy,setPhotoBusy]=useState(false);
   const [categoryView,setCategoryView]=useState(''),[reorder,setReorder]=useState(null);
   const [deleteIntent,setDeleteIntent]=useState(null);
   const [dragging,setDragging]=useState(''),[over,setOver]=useState('');
@@ -75,8 +78,8 @@ function BranchBuilder({branch}){
     const ids=[...new Set([...byId.keys(),...Object.keys(doc.items)])];
     return ids.map(id=>{const actual=byId.get(id), draft=doc.items[id];return {id,actual,draft,
       name:qrBuilderText(draft?.copy?.names,'ru')||actual?.name||id,
-      category:draft?.category||actual?.category||'',image:draft?.image||actual?.image||'',hidden:draft?.hidden===true};});
-  },[byId,doc.items]);
+      category:draft?.category||actual?.category||'',image:qrPositionEffectiveImage(id,branch,draft?.image||actual?.image,Boolean(draft?.image||actual?.__qr_override?.image||actual?.__qr_override?.image_url)),hidden:draft?.hidden===true};});
+  },[byId,doc.items,branch]);
   const [filter,setFilter]=useState('');
   const matching=qrBuilderApplyOrder(products,doc).filter(p=>(!filter||p.category===filter)&&(!search||[p.name,cats.get(p.category)].some(x=>String(x||'').toLocaleLowerCase('ru').includes(search.trim().toLocaleLowerCase('ru')))));
   const activeCategory=cats.has(categoryView)?categoryView:(cats.keys().next().value||'');
@@ -98,7 +101,7 @@ function BranchBuilder({branch}){
   function openItem(p){
     const x=p?.draft, a=p?.actual, original=a?originalCopy(a):{};
     const copy={names:{...original.names,...x?.copy?.names},descriptions:{...original.descriptions,...x?.copy?.descriptions}};
-    setEditId(p?.id||'new');setEdit({...blank(),kind:x?.kind||(a?'existing':'new'),category:p?.category||filter||'',image:p?.image||'',
+    setEditId(p?.id||'new');setEdit({...blank(),kind:x?.kind||(a?'existing':'new'),category:p?.category||filter||'',image:p?.image||'',initialImage:p?.image||'',
       price:x?.price_cents==null?(a?.price??''):String(x.price_cents/100),names:copy.names||{},descriptions:copy.descriptions||{},tags:x?.tags??oldTags[p?.id]??[],
       hidden:p?.hidden===true,facts:productFactsForm(qrProductFacts(doc,branch,p?.id))});
   }
@@ -131,10 +134,11 @@ function BranchBuilder({branch}){
     }
   }
   async function saveItem(e){
-    e.preventDefault();const names=texts(edit.names),price=cents(edit.price);
+    e.preventDefault();if(photoBusy)return;const names=texts(edit.names),price=cents(edit.price);
     if(!Object.keys(names).length||!cats.has(edit.category)){setStatus('Нужны название и категория.');return;}
     if(edit.kind==='new'&&price===null){setStatus('Укажи корректную цену в AZN.');return;}
-    if(edit.image&&!qrBuilderImage(edit.image)){setStatus('Фото: укажи адрес HTTPS.');return;}
+    const photo=qrPositionPhotoEdit(edit.image,edit.initialImage);
+    if(photo.error){setStatus(photo.error);return;}
     const id=editId==='new'?crypto.randomUUID():editId;
     const first=byId.get(id), original=first?originalCopy(first):{};
     const tried=parseProductFacts(edit.facts);
@@ -146,7 +150,8 @@ function BranchBuilder({branch}){
     const descriptions=Object.fromEntries(locales.filter(l=>Object.hasOwn(edit.descriptions,l)).map(l=>[l,String(edit.descriptions[l]).trim()]));
     const entry={kind:edit.kind,
       ...(edit.kind==='new'||edit.category!==first?.category?{category:edit.category}:{}),
-      ...(edit.kind==='new'||edit.image!==String(first?.image||'')?{image:edit.image.trim()}:{}),
+      ...(photo.legacy ? (doc.items[id]?.image ? {image:doc.items[id].image} : {}) :
+         (edit.kind==='new'||photo.value!==edit.initialImage||doc.items[id]?.image ? {image:photo.value} : {})),
       copy:{names:changed(names,original.names),descriptions:changed(descriptions,original.descriptions)},tags:tagCodes(edit.tags),
       ...(edit.kind==='new'?{price_cents:price,hidden:edit.hidden===true}:{})};
     const oldCategory=doc.items[id]?.category||first?.category||'';
@@ -243,10 +248,11 @@ function BranchBuilder({branch}){
         </fieldset>
         <div className="qb-row"><label>Категория<select value={edit.category} onChange={e=>setEdit({...edit,category:e.target.value})}><option value="">Выбрать</option>{[...cats].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
           <label>Цена, AZN<input value={edit.price} inputMode="decimal" disabled={edit.kind!=='new'} onChange={e=>setEdit({...edit,price:e.target.value})}/></label>
-          <label>Адрес фото<input value={edit.image} placeholder="https://…" onChange={e=>setEdit({...edit,image:e.target.value})}/></label></div>
+          <label>Адрес фото<input value={edit.image} placeholder="Адрес фото RMS Pro" disabled={photoBusy} onChange={e=>setEdit({...edit,image:e.target.value})}/></label></div>
+         <QRPositionPhoto key={editId} source={edit.image} name={qrBuilderText(edit.names,'ru')} disabled={busy} onBusy={setPhotoBusy} onUpload={image=>setEdit(current=>({...current,image}))}/>
         <fieldset className="qb-tags"><legend>Бирки</legend>{Object.entries(tagLabels).map(([k,v])=><label className="qb-tag-option" key={k}><QRPaperTag code={k}/><input aria-label={v} type="checkbox" checked={edit.tags.includes(k)} onChange={e=>setEdit({...edit,tags:e.target.checked?[...edit.tags,k]:edit.tags.filter(x=>x!==k)})}/></label>)}</fieldset>
         {edit.kind==='new'&&<label><input type="checkbox" checked={edit.hidden} onChange={e=>setEdit({...edit,hidden:e.target.checked})}/> Скрыть позицию</label>}
-        <div><button type="submit" className="small primary" disabled={busy}>Сохранить в черновик</button> <button type="button" className="small" onClick={()=>setEditId('')}>Закрыть</button></div></form>}
+        <div><button type="submit" className="small primary" disabled={busy||photoBusy}>Сохранить в черновик</button> <button type="button" className="small" onClick={()=>setEditId('')}>Закрыть</button></div></form>}
       <ul className="qb-list">{matching.slice(0,limit).map(p=><li key={p.id}><span><b>{p.name}</b><small>{cats.get(p.category)}{p.hidden?' · Скрыто':''}{tagsForProduct({categoryNames:{ru:cats.get(p.category)}},p.draft?.tags??oldTags[p.id]).map(k=>' · '+tagLabels[k])}</small></span><button type="button" className="small" onClick={()=>openItem(p)}>Редактировать</button></li>)}</ul>
       {!matching.length&&<p>Позиций не найдено</p>}{matching.length>limit&&<button type="button" className="small" onClick={()=>setLimit(n=>n+35)}>Показать ещё</button>}</>}
     {loaded&&branch==='BC5'&&tab==='winter'&&<form className="qb-form" onSubmit={saveWinter}>
