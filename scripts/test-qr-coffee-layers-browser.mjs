@@ -16,12 +16,12 @@ const nativeCoffee=Object.entries({
   '06cc85aa-2c2e-408d-bd64-a9dcd7cce48c':'Раф'
 }).map(([id,name])=>({id,name,category_name:'КОФЕ',description:'',price:5,image_url:'/menu/recovered/fallback.webp'}));
 for(const [branch,items] of Object.entries(project)) {
-  assert.equal(items.filter(p=>qrCoffeePhotoLayersFor(branch,p,'ru')).length,5);
+  assert.equal(items.filter(p=>qrCoffeePhotoLayersFor(branch,p,'ru')).length,6);
   assert(items.filter(p=>/double|ice|tonik|grande/.test(p.id)).every(p=>!qrCoffeePhotoLayersFor(branch,p,'ru')));
 }
 assert.equal(qrCoffeePhotoLayersFor('OTHER',{...project.BC5.find(p=>p.id==='10:104:espresso')},'ru'),null);
-for(const drink of ['espresso','americano','cappuccino','raf','latte']) {
- const art=readFileSync(new URL('../public/menu/coffee-'+drink+'-layers-v1.webp',import.meta.url));
+for(const drink of ['espresso','americano','cappuccino','raf','latte','macchiato']) {
+ const art=readFileSync(new URL('../public/menu/coffee-'+drink+'-cutaway-v2.webp',import.meta.url));
  assert.equal(art.toString('ascii',8,12),'WEBP');
  assert(art.length<65000);
 }
@@ -44,35 +44,40 @@ try {
  for (const b of ['BC4','BC5','BC1','BC2','BISTRO']) {
    const page=await context.newPage();
    const requests=[];
-   page.on('request',r=>{if(/coffee-.*-layers-v1/.test(r.url()))requests.push(r.url());});
+   page.on('request',r=>{if(/coffee-.*-cutaway-v2/.test(r.url()))requests.push(r.url());});
    await page.goto(url+'/qr-menu?branch='+b);
    await page.locator('.product-card').first().waitFor({timeout:15000});
    const promo=page.getByRole('button',{name:'Закрыть предложение дня'});
    if(await promo.isVisible())await promo.click();
    assert.equal(requests.length,0);
-   for(const [name,slug] of pairs) {
+   const drinks=['BC4','BC5'].includes(b)?[...pairs,[/^Эспрессо Макиато$/i,'macchiato']]:pairs;
+   for(const [name,slug] of drinks) {
      const card=page.locator('.product-card').filter({has:page.getByRole('heading',{name,exact:true})});
      await card.first().locator('button.food-photo').click({timeout:12000});
      const modal=page.locator('.product-modal');
      const trigger=modal.getByRole('button',{name:'Открыть слои напитка'});
      const original=await modal.locator('.modal-photo img').first().getAttribute('src');
-     assert(original&&!original.includes('-layers-v1'));
+     assert(original&&!original.includes('-cutaway-v2'));
      await trigger.click();
      const viewer=page.locator('dialog.review-full-photo[open]');
-     const photo=viewer.locator('img');
+     const photo=viewer.locator('svg.qr-coffee-cutaway');
      await photo.waitFor();
-     const dimensions=await photo.evaluate(img=>{const box=img.getBoundingClientRect();return [box.x,box.width,box.height,img.naturalWidth,innerWidth,innerHeight];});
-     assert.equal(dimensions[0],0);assert.equal(dimensions[1],dimensions[4]);assert(dimensions[2]<=dimensions[5]&&dimensions[3]>0);
-     assert.match(await photo.getAttribute('src'),new RegExp('coffee-'+slug+'-layers-v1.webp'));
-     if(slug==='raf') assert.equal(await viewer.locator('.qr-photo-layer-caption').textContent(),'Ванильный раф');
+     const dimensions=await photo.evaluate(svg=>{const box=svg.getBoundingClientRect();return [box.x,box.width,box.height,innerWidth,innerHeight];});
+     assert.equal(dimensions[0],0);assert.equal(dimensions[1],dimensions[3]);assert(dimensions[2]<=dimensions[4]);
+     assert.match(await photo.locator('image').getAttribute('href'),new RegExp('coffee-'+slug+'-cutaway-v2.webp'));
+     assert((await photo.locator('g text').count())>=2);
+     assert.equal(await photo.locator(':scope > text').count(),0);
+     if(slug==='cappuccino'||slug==='latte') assert.deepEqual(await photo.locator('g text').allTextContents(),['Молочная пенка','Молоко','Эспрессо']);
+     if(slug==='americano') assert.deepEqual(await photo.locator('g text').allTextContents(),['Горячая вода','Эспрессо']);
+     if(slug==='raf') assert.equal(await photo.getByText('Карамельный сироп',{exact:true}).count(),1);
      await viewer.getByRole('button',{name:'Закрыть фото'}).click();
      await viewer.waitFor({state:'detached'});
      assert.equal(await modal.locator('.modal-photo img').first().getAttribute('src'),original);
      await modal.locator('.modal-close').click();
      await modal.waitFor({state:'detached'});
    }
-   assert.equal(new Set(requests).size,5);
-   console.log('PASS '+b+' five hot coffees, lazy loading, full-width image, vanilla caption, and original photo retained');
+   assert.equal(new Set(requests).size,drinks.length);
+   console.log('PASS '+b+' mapped hot coffees, lazy loading, full-width image, localized ingredient callouts, and original photo retained');
    await page.close();
  }
 }finally{await browser.close();await server.close();}

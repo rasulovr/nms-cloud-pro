@@ -21,6 +21,7 @@ const hotCoffeeByBranch = {
     "06cc85aa-2c2e-408d-bd64-a9dcd7cce48c": "raf",
     "7d849447-8b05-449a-8b78-17d3486ea1cf": "espresso",
     "clopos-bc4-10-espresso": "espresso",
+    "clopos-bc4-10-espresso-machiato": "macchiato",
     "clopos-bc4-10-americano": "americano",
     "clopos-bc4-10-cappuccino": "cappuccino",
     "clopos-bc4-10-raf-qehve": "raf",
@@ -33,6 +34,7 @@ const hotCoffeeByBranch = {
     "bc81da47-f41d-4f72-a336-b04db1fb1694": "espresso",
     "75f16fce-544c-45cf-98e0-3bde7c7832a7": "raf",
     "10:104:espresso": "espresso",
+    "10:106:espresso-machiato": "macchiato",
     "10:107:americano": "americano",
     "10:108:cappuccino": "cappuccino",
     "10:112:raf-coffee": "raf",
@@ -46,15 +48,10 @@ const hotCoffeeByBranch = {
     "7d849447-8b05-449a-8b78-17d3486ea1cf": "espresso"
   }
 };
-const vanilla = {ru:'Ванильный раф',az:'Vanilli raf',en:'Vanilla raf'};
-
-export function qrCoffeePhotoLayersFor(branch, product, locale) {
+export function qrCoffeePhotoLayersFor(branch, product) {
   if (!product?.image) return null;
   const items = Object.hasOwn(hotCoffeeByBranch, branch) ? hotCoffeeByBranch[branch] : null;
   const drink = items && Object.hasOwn(items, product.id) ? items[product.id] : null;
   if (!drink) return null;
-  return {
-    source: `/menu/coffee-${drink}-layers-v1.webp`,
-    caption: drink === 'raf' ? (vanilla[locale] || vanilla.en) : undefined
-  };
+  return {drink, source: `/menu/coffee-${drink}-cutaway-v2.webp`};
 }

@@ -720,7 +720,7 @@ export default function QRMenu() {
     });
   }, [localizedProducts, branch, activeCategory, mealMoment, contextualCategoryOrder,builderLive,productDisplay]);
   const cartTotal = cartOnly ? cart.reduce((sum, item) => sum + item.unitCents * item.qty, 0) / 100 : cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const coffeeLayers = qrCoffeePhotoLayersFor(branch,selectedProduct,language);
+  const coffeeLayers = qrCoffeePhotoLayersFor(branch,selectedProduct);
   const photoLayers = coffeeLayers?.source || qrTruffleLayersFor(branch,selectedProduct);
   const bc4ModalLine = selectedProduct?.bc5Bowl ? bowlLine(selectedProduct,bowlCounts,language,true) : selectedBC4(selectedProduct, bc4Variant);
   const hasPaidBC4Item = cart.some(item => item.bc4Projected && !item.addon);
@@ -1355,7 +1355,7 @@ export default function QRMenu() {
               {selectedProduct.image ? <ProgressiveMenuPhoto mode="detail" backdrop className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
               {approvedMenuDesign && photoLayers && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <QRTrufflePhotoLayers
                 language={language} coffee={Boolean(coffeeLayers)} disabled={isProductClosing} onOpen={trigger=>setDesignPhoto({
-                  source:photoLayers,label:coffeeLayers?.caption || selectedProduct.name,caption:coffeeLayers?.caption,trigger,fit:"contain"
+                  source:photoLayers,label:selectedProduct.name,coffeeCutaway:coffeeLayers?.drink,trigger,fit:"contain"
                 })} />}
               {approvedMenuDesign && selectedProduct.image && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <button type="button" className="review-photo-open" disabled={isProductClosing}
                 aria-label={language==="ru"?"Открыть фото на весь экран":language==="az"?"Şəkli tam ekranda aç":"View photo full screen"}

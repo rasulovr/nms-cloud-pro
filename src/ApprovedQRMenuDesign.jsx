@@ -1,3 +1,4 @@
+import QRCoffeeCutaway, {qrCoffeeCutawayTitle} from "./QRCoffeeCutaway";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prepareMenuHeroPhoto, ProgressiveMenuPhoto } from "./ProgressiveMenuPhoto";
 
@@ -85,7 +86,7 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
  const closeLabel=language==="ru"?"Закрыть фото":language==="az"?"Şəkli bağla":"Close photo";
  const loadingLabel=["Загрузка фото","Şəkil yüklənir","Loading photo"][locale];
  const failedLabel=["Не удалось загрузить фото","Şəkli yükləmək alınmadı","Could not load the photo"][locale];
- return <dialog ref={ref} className="review-full-photo" aria-label={photo.label} data-photo-fit={fitWhole?"contain":undefined}
+ return <dialog ref={ref} className="review-full-photo" aria-label={qrCoffeeCutawayTitle(photo.coffeeCutaway,photo.label,language)} data-photo-fit={fitWhole?"contain":undefined}
    onCancel={event=>{event.preventDefault();dismiss();}}
    onKeyDown={event=>{
      if(event.key==="Escape"){event.preventDefault();event.stopPropagation();dismiss();}
@@ -96,13 +97,12 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
    }}>
   {fitWhole ? (fitImage
     ? <div className="qr-truffle-scroll" key={fitImage} tabIndex={0} aria-label={photo.label}>
-        <img src={fitImage} alt={photo.label} draggable={false} />
+        {photo.coffeeCutaway ? <QRCoffeeCutaway image={fitImage} drink={photo.coffeeCutaway} title={photo.label} language={language} /> : <img src={fitImage} alt={photo.label} draggable={false} />}
       </div>
     : <span className="qr-truffle-load" role="status" aria-label={fitImage===null?failedLabel:loadingLabel}>{fitImage===null?failedLabel:null}</span>)
     : <ProgressiveMenuPhoto mode="fullscreen" ref={image} src={photo.source || photo.url} seed={photo.url} alt={photo.label} draggable={false} onLoad={applyPan}
     onPointerDown={beginPan} onPointerMove={movePan} onPointerUp={stopPan}
     onPointerCancel={stopPan} onLostPointerCapture={stopPan} />}
-  {fitWhole && photo.caption && <span className="qr-photo-layer-caption" aria-hidden="true">{photo.caption}</span>}
   <button type="button" onClick={dismiss} aria-label={closeLabel} autoFocus={fitWhole}>×</button>
   {!fitWhole && <div className="review-photo-directions" role="group" aria-label={["Перемещение фото","Şəkli hərəkət etdir","Move photo"][locale]}>
     {dirs.map(([bit,x,y,key,icon,labels])=><button key={key} type="button" data-move={key} aria-disabled={!(canMove&bit)} aria-label={labels[locale]} onClick={()=>{if(canMove&bit)stepPan(x,y);}}>

@@ -45,9 +45,8 @@ dialog.review-full-photo .qr-truffle-load:empty {
 }
 @keyframes qrTruffleLoad {to{transform:rotate(360deg)}}
 
-.qr-photo-layer-caption {
-  position:absolute; top:max(14px, calc(env(safe-area-inset-top,0px) + 6px));
-  left:max(14px, calc(env(safe-area-inset-left,0px) + 6px)); pointer-events:none;
-  border-radius:999px; background:#171311cb; color:#fff; padding:7px 12px;
-  font-size:13px; line-height:1.3;
+.qr-coffee-cutaway {display:block; flex:none; width:100%; height:auto; margin-block:auto}
+@media(min-aspect-ratio: 1/1) {
+  /* Labels stay legible on a desktop without magnifying the picture above the window. */
+  .qr-coffee-cutaway {max-width:min(100%, calc(100dvh * 1.0339)); margin-inline:auto}
 }
