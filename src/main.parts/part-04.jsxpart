@@ -9255,8 +9255,8 @@ function Reports({ t, permissions = [], isAdmin = false }) {
       </div>
 
       <div className="reports-v353-product-filters">
-        <label><span>Период с</span><input type="date" value={productsReportDateFrom} onChange={e => setProductsReportDateFrom(e.target.value)} /></label>
-        <label><span>Период по</span><input type="date" value={productsReportDateTo} onChange={e => setProductsReportDateTo(e.target.value)} /></label>
+        <label><span>Период с</span><RmsDateTimeWheel label="Период с" value={productsReportDateFrom} onChange={setProductsReportDateFrom}/></label>
+        <label><span>Период по</span><RmsDateTimeWheel label="Период по" value={productsReportDateTo} onChange={setProductsReportDateTo}/></label>
         <label><span>Категория</span><select value={productsReportCategory} onChange={e => setProductsReportCategory(e.target.value)}><option value="all">Все категории</option>{rmsProductsReport.categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}</select></label>
         <label><span>Поставщик</span><select value={productsReportSupplierId} onChange={e => setProductsReportSupplierId(e.target.value)}><option value="all">Все поставщики</option>{rmsProductsReport.suppliers.map(s => <option key={s.id || s.name} value={s.id || s.name}>{s.name}</option>)}</select></label>
         <label className="reports-v353-products-search"><span>Поиск товара / поставщика / накладной</span><input value={productsReportSearch} onChange={e => setProductsReportSearch(e.target.value)} placeholder="Например: киви, кофе, Zaur, 123..." /></label>

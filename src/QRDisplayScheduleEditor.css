@@ -22,3 +22,14 @@
   .qr-display-schedule .qr-schedule-row{grid-template-columns:2ch auto minmax(0,1fr)}
   .qr-display-schedule .qr-schedule-outside{grid-column:2/-1;display:grid;grid-template-columns:1fr 6rem;align-items:center;gap:.4rem}
 }
+.qr-display-schedule .qr-schedule-row{grid-template-columns:2ch auto minmax(0,1fr) minmax(12rem,14rem);align-items:center}
+.qr-display-schedule .qr-schedule-category .qr-schedule-outside{display:grid;grid-template-columns:1fr minmax(5rem,6.3rem);gap:6px;align-items:center}
+.qr-display-schedule .qr-schedule-outside input{height:44px;box-sizing:border-box;margin:0}
+.qr-display-schedule .qr-schedule-times .rms-date-time-trigger{min-width:104px}
+@container qb-studio (max-width:530px){
+  .qr-display-schedule .qr-schedule-row{grid-template-columns:2ch auto minmax(0,1fr)}
+  .qr-display-schedule .qr-schedule-category .qr-schedule-outside{grid-column:2/-1}
+}
+@media(max-width:480px){
+  .qr-display-schedule .qr-schedule-row{grid-template-columns:2ch auto minmax(0,1fr)}
+}

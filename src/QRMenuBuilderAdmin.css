@@ -153,3 +153,12 @@
   .qb-studio .qb-item-tags:empty{display:none}
   .qb-studio .qb-edit-action{grid-column:3;grid-row:1;font-size:12px}
 }
+
+/* Match the field edges, not the label heights, on each toolbar. */
+.qb-studio .qb-item-tools{align-items:end}
+.qb-studio .qb-item-tools :is(input,select,button){height:46px;box-sizing:border-box;margin-bottom:0}
+.qb-studio .qb-item-tools label{grid-template-rows:minmax(16px,auto) 46px}
+.qr-builder.qb-studio .qb-studio-head h3{color:#f7faff}
+.qr-builder.qb-studio .qb-studio-branch label{display:flex;flex-direction:row;align-items:center}
+.qr-builder.qb-studio .qb-studio-branch label span{display:inline-flex;align-items:center;color:#dcecff}
+.qb-studio .qb-studio-branch :is(select,.qb-guest-link){box-sizing:border-box;height:46px;min-height:46px;margin:0}

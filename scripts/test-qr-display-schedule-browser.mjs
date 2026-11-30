@@ -23,6 +23,16 @@ const lunch=items.find(p=>/salads|салаты/iu.test(Object.values(p.categoryN
 assert(lunch&&lunch!==breakfast);
 const nLunch=items.filter(p=>p.category===lunch).length;
 let draft={revision:0,document:emptyQrBuilder()},live=null;
+async function setWheelTime(page,row,label,value){
+  const trigger=row.getByRole('button',{name:new RegExp('^'+label+':')});
+  await trigger.click();
+  const box=page.getByRole('dialog',{name:label,exact:true});
+  const [hour,minute]=value.split(':');
+  await box.getByRole('listbox',{name:'Часы'}).getByRole('option',{name:hour,exact:true}).click();
+  await box.getByRole('listbox',{name:'Минуты'}).getByRole('option',{name:minute,exact:true}).click();
+  await box.getByRole('button',{name:'Готово'}).click();
+  assert.match(await trigger.textContent(),new RegExp(value));
+}
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
  await server.listen();
@@ -62,14 +72,14 @@ try{
  await breakfastRow.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
  await form.getByRole('alert').waitFor();
  assert.equal(draft.revision,0);
- await breakfastRow.getByLabel('Начало 1').fill('09:00');
- await breakfastRow.getByLabel('Окончание 1').fill('13:00');
+ await setWheelTime(admin,breakfastRow,'Начало 1','09:00');
+ await setWheelTime(admin,breakfastRow,'Окончание 1','13:00');
  await breakfastRow.getByRole('checkbox',{name:'Пн',exact:true}).check();
  await breakfastRow.getByLabel(/Позиция вне расписания/).fill('3');
  await lunchRow.getByRole('button',{name:/Без расписания/}).click();
  await lunchRow.getByRole('button',{name:'+ Интервал',exact:true}).click();
- await lunchRow.getByLabel('Начало 1').fill('12:00');
- await lunchRow.getByLabel('Окончание 1').fill('17:00');
+ await setWheelTime(admin,lunchRow,'Начало 1','12:00');
+ await setWheelTime(admin,lunchRow,'Окончание 1','17:00');
  await lunchRow.getByRole('checkbox',{name:'Пн',exact:true}).check();
  for(let i=0;i<60&&await lunchRow.getByRole('button',{name:/Поднять:/}).isEnabled();i++){
    await lunchRow.getByRole('button',{name:/Поднять:/}).click();

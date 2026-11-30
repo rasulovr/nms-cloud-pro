@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {MAX_QR_WINDOWS,qrDisplayFormRule,updateQrDisplaySchedule,qrCategoryBaseOrder,cleanQrDisplaySchedule} from './qrDisplaySchedule.mjs';
 import './QRDisplayScheduleEditor.css';
+import RmsDateTimeWheel from './RmsDateTimeWheel.jsx';
 
 const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 const scopes={categories:'Категории',new:'Все новинки',new_items:'Отдельная новинка',special:'Все спецпредложения',offer_items:'Отдельное спецпредложение'};
@@ -15,8 +16,8 @@ function IntervalFields({value,onChange,busy,actions}){
     {value.windows.map((w,index)=><fieldset key={index} disabled={busy}>
       <legend>Интервал {index+1}</legend>
       <div className="qr-schedule-times">
-        <label>С<input type="time" aria-label={'Начало '+(index+1)} value={w.start} onInput={e=>changeWindow(index,{start:e.target.value})}/></label>
-        <label>До<input type="time" aria-label={'Окончание '+(index+1)} value={w.end} onInput={e=>changeWindow(index,{end:e.target.value})}/></label>
+        <label>С<RmsDateTimeWheel kind="time" label={'Начало '+(index+1)} value={w.start} disabled={busy} onChange={start=>changeWindow(index,{start})}/></label>
+        <label>До<RmsDateTimeWheel kind="time" label={'Окончание '+(index+1)} value={w.end} disabled={busy} onChange={end=>changeWindow(index,{end})}/></label>
         <button type="button" className="small" onClick={()=>onChange({...value,windows:value.windows.filter((_,i)=>i!==index)})}>Удалить интервал</button>
       </div>
       <div className="qr-schedule-days" role="group" aria-label={'Дни недели, интервал '+(index+1)}>{weekdays.map((day,i)=><label key={day}><input type="checkbox" checked={w.days.includes(i)} onChange={e=>changeWindow(index,{days:e.target.checked?[...w.days,i]:w.days.filter(d=>d!==i)})}/>{day}</label>)}</div>

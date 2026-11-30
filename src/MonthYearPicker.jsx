@@ -12,14 +12,14 @@ export function currentBakuMonth(now = new Date()) {
 }
 const valid = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value))
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
-const monthNames = {
+export const monthNames = {
   ru: ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'],
   az: ['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr']
 }
 // Explicit names also work in browsers without Azerbaijani ICU locale data.
 const labelMonth = (value, lang) => `${monthNames[lang === 'az' ? 'az' : 'ru'][Number(value.slice(5)) - 1]} ${value.slice(0, 4)}`
 
-const Wheel = forwardRef(function Wheel({ items, value, onChange, label }, forwardedRef) {
+export const Wheel = forwardRef(function Wheel({ items, value, onChange, label }, forwardedRef) {
   const ref = useRef(null)
   const timer = useRef(null)
   const id = useId()

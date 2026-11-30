@@ -1,3 +1,4 @@
+import RmsDateTimeWheel from './RmsDateTimeWheel.jsx';
 // RMS Loyalty v24 — cleanup of obsolete manual Wallet/stamp/redeem UI
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
@@ -1661,7 +1662,7 @@ function RMSLoyaltyAdmin() {
           <form className="loyalty-form" onSubmit={createClient}>
             <label>Имя<input value={clientForm.name} onChange={(e) => setClientForm({ ...clientForm, name: e.target.value })} placeholder="Например: Ruslan" /></label>
             <label>Телефон<input value={clientForm.phone} onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })} placeholder="+994..." /></label>
-            <label>День рождения<input type="date" value={clientForm.birthday} onChange={(e) => setClientForm({ ...clientForm, birthday: e.target.value })} /></label>
+            <label>День рождения<RmsDateTimeWheel label="День рождения" value={clientForm.birthday} onChange={birthday => setClientForm(form => ({ ...form, birthday }))}/></label>
             <label>Заметка<textarea value={clientForm.notes} onChange={(e) => setClientForm({ ...clientForm, notes: e.target.value })} placeholder="Предпочтения, любимый филиал, комментарий..." /></label>
             <button className="loyalty-primary">Добавить клиента</button>
           </form>

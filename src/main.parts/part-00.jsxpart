@@ -13,6 +13,7 @@ import ProfitabilityReferenceReport from './ProfitabilityReferenceReport.jsx'
 import RangeBranchFilters from './RangeBranchFilters.jsx'
 import { currentBakuMonth, defaultMonthRange, validateMonthRange } from './profitability-range.mjs'
 import { ReportMonthPeriod } from './MonthYearPicker.jsx'
+import RmsDateTimeWheel from './RmsDateTimeWheel.jsx'
 
 
 /* v389 reports products: global unit helpers for Reports -> Products */
@@ -1811,7 +1812,6 @@ const dmyToISODate = (value) => {
   return ''
 }
 function DateInput({ value, onChange, className = '', placeholder = 'дд/мм/гггг', ...props }) {
-  const nativeDateRef = useRef(null)
   const [displayValue, setDisplayValue] = useState(formatDateDMY(value))
   useEffect(() => { setDisplayValue(formatDateDMY(value)) }, [value])
 
@@ -1835,22 +1835,6 @@ function DateInput({ value, onChange, className = '', placeholder = 'дд/мм/�
     if (isoValue) commitISO(isoValue)
   }
 
-  const openNativePicker = () => {
-    const el = nativeDateRef.current
-    if (!el) return
-    try {
-      if (typeof el.showPicker === 'function') {
-        el.showPicker()
-      } else {
-        el.focus()
-        el.click()
-      }
-    } catch (_e) {
-      el.focus()
-      el.click()
-    }
-  }
-
   return <span className="date-dmy-wrap">
     <input
       {...props}
@@ -1859,8 +1843,6 @@ function DateInput({ value, onChange, className = '', placeholder = 'дд/мм/�
       className={`date-dmy-input ${className || ''}`.trim()}
       placeholder={placeholder}
       value={displayValue === '—' ? '' : displayValue}
-      onClick={openNativePicker}
-      onFocus={openNativePicker}
       onChange={e => {
         setDisplayValue(e.target.value)
         emitISOIfComplete(e.target.value, false)
@@ -1874,16 +1856,7 @@ function DateInput({ value, onChange, className = '', placeholder = 'дд/мм/�
         }
       }}
     />
-    <button type="button" className="date-dmy-picker-btn" onClick={openNativePicker} title="Выбрать дату" aria-label="Выбрать дату">📅</button>
-    <input
-      ref={nativeDateRef}
-      type="date"
-      className="date-dmy-native"
-      tabIndex={-1}
-      value={normalizeISODate(value || todayISO())}
-      onChange={e => commitISO(e.target.value)}
-      aria-hidden="true"
-    />
+    <RmsDateTimeWheel compact value={value} label="Выбрать дату" dialogTitle="Дата" clearable={false} disabled={props.disabled} onChange={commitISO}/>
   </span>
 }
 
@@ -4371,7 +4344,7 @@ function InventoryModule({ t, branches = [] }) {
       </div>
 
       <div className="inventory-v420-form-grid">
-        <label><span>Дата</span><input type="date" value={receiptDraft.document_date} onChange={e => setReceiptDraft({ ...receiptDraft, document_date: e.target.value })}/></label>
+        <label><span>Дата</span><RmsDateTimeWheel value={receiptDraft.document_date} clearable={false} onChange={document_date => setReceiptDraft(old => ({ ...old, document_date }))}/></label>
         <label><span>Филиал / склад</span><select value={receiptDraft.target_location_id} onChange={e => setReceiptDraft({ ...receiptDraft, target_location_id: e.target.value })}><option value="">Выберите филиал или склад</option>{locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label><span>Операция</span><select value={receiptDraft.reason} onChange={e => setReceiptDraft({ ...receiptDraft, reason: e.target.value })}><option>Начальные остатки</option><option>Ручное оприходование</option><option>Возврат на склад</option><option>Излишек после проверки</option><option>Другое</option></select></label>
         <label><span>Комментарий</span><input value={receiptDraft.comment} onChange={e => setReceiptDraft({ ...receiptDraft, comment: e.target.value })} placeholder="Документ, причина, примечание"/></label>
@@ -4443,7 +4416,7 @@ function InventoryModule({ t, branches = [] }) {
     {activeTab === 'transfers' && <section className="inventory-v420-card">
       <div className="inventory-v420-card-head"><div><h3>Перемещение товаров и полуфабрикатов</h3><p>Один документ создаёт исходящее движение у источника и входящее движение у получателя.</p></div></div>
       <div className="inventory-v420-form-grid">
-        <label><span>Дата</span><input type="date" value={transferDraft.document_date} onChange={e => setTransferDraft({ ...transferDraft, document_date: e.target.value })}/></label>
+        <label><span>Дата</span><RmsDateTimeWheel value={transferDraft.document_date} clearable={false} onChange={document_date => setTransferDraft(old => ({ ...old, document_date }))}/></label>
         <label><span>Склад / филиал-источник</span><select value={transferDraft.source_location_id} onChange={e => {
           setTransferDraft({ ...transferDraft, source_location_id: e.target.value, target_location_id: '', items: [] })
           setTransferLine({ ...emptyLine })
@@ -4471,7 +4444,7 @@ function InventoryModule({ t, branches = [] }) {
     {activeTab === 'writeoffs' && <section className="inventory-v420-card">
       <div className="inventory-v420-card-head"><div><h3>Списание</h3><p>Фиксируйте порчу, срок годности, производственный брак, недостачу, служебное питание и другие причины.</p></div></div>
       <div className="inventory-v420-form-grid">
-        <label><span>Дата</span><input type="date" value={writeoffDraft.document_date} onChange={e => setWriteoffDraft({ ...writeoffDraft, document_date: e.target.value })}/></label>
+        <label><span>Дата</span><RmsDateTimeWheel value={writeoffDraft.document_date} clearable={false} onChange={document_date => setWriteoffDraft(old => ({ ...old, document_date }))}/></label>
         <label><span>Склад / филиал</span><select value={writeoffDraft.source_location_id} onChange={e => setWriteoffDraft({ ...writeoffDraft, source_location_id: e.target.value, items: [] })}><option value="">Выберите</option>{locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label><span>Причина</span><select value={writeoffDraft.reason} onChange={e => setWriteoffDraft({ ...writeoffDraft, reason: e.target.value })}><option>Порча</option><option>Истечение срока</option><option>Производственный брак</option><option>Недостача</option><option>Служебное питание</option><option>Ошибка учёта</option><option>Другое</option></select></label>
         <label><span>Комментарий</span><input value={writeoffDraft.comment} onChange={e => setWriteoffDraft({ ...writeoffDraft, comment: e.target.value })}/></label>
@@ -4496,7 +4469,7 @@ function InventoryModule({ t, branches = [] }) {
     {activeTab === 'production' && <section className="inventory-v420-card">
       <div className="inventory-v420-card-head"><div><h3>Производство полуфабрикатов</h3><p>Состав берётся из утверждённых полуфабрикатов. Ингредиенты списываются, готовый полуфабрикат приходуется по рассчитанной себестоимости.</p></div></div>
       <div className="inventory-v420-form-grid">
-        <label><span>Дата</span><input type="date" value={productionForm.document_date} onChange={e => setProductionForm({ ...productionForm, document_date: e.target.value })}/></label>
+        <label><span>Дата</span><RmsDateTimeWheel value={productionForm.document_date} clearable={false} onChange={document_date => setProductionForm(old => ({ ...old, document_date }))}/></label>
         <label><span>Склад производства</span><select value={productionForm.location_id} onChange={e => setProductionForm({ ...productionForm, location_id: e.target.value })}><option value="">Выберите</option>{locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label><span>Полуфабрикат</span><select value={productionForm.semi_id} onChange={e => {
           const semi = semiById[String(e.target.value)]
@@ -4525,7 +4498,7 @@ function InventoryModule({ t, branches = [] }) {
     {activeTab === 'stocktake' && <section className="inventory-v420-card">
       <div className="inventory-v420-card-head"><div><h3>Инвентаризация</h3><p>Загрузите расчётные остатки, внесите фактическое количество и проведите разницы как складские корректировки.</p></div></div>
       <div className="inventory-v420-form-grid">
-        <label><span>Дата</span><input type="date" value={stocktakeForm.document_date} onChange={e => setStocktakeForm({ ...stocktakeForm, document_date: e.target.value })}/></label>
+        <label><span>Дата</span><RmsDateTimeWheel value={stocktakeForm.document_date} clearable={false} onChange={document_date => setStocktakeForm(old => ({ ...old, document_date }))}/></label>
         <label><span>Склад / филиал</span><select value={stocktakeForm.location_id} onChange={e => setStocktakeForm({ ...stocktakeForm, location_id: e.target.value, rows: [] })}><option value="">Выберите</option>{locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label className="span-2"><span>Комментарий</span><input value={stocktakeForm.comment} onChange={e => setStocktakeForm({ ...stocktakeForm, comment: e.target.value })}/></label>
       </div>

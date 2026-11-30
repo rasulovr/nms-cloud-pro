@@ -1,0 +1,7 @@
+.rms-date-time-trigger{width:100%;min-width:0;min-height:44px;gap:8px}
+.rms-date-time-trigger svg{flex-shrink:0}
+.rms-date-time-dialog .rms-date-time-head{display:grid;gap:0;margin:10px 12px -10px;text-align:center;font-size:12px;font-weight:650}
+.rms-date-time-dialog :is(.rms-date-time-head,.rms-date-time-columns)[data-kind="date"]{grid-template-columns:.68fr 1.45fr .85fr}
+.rms-date-time-dialog :is(.rms-date-time-head,.rms-date-time-columns)[data-kind="time"]{grid-template-columns:1fr 1fr}
+.rms-date-time-columns .rms-month-option{font-variant-numeric:tabular-nums}
+.rms-date-time-dialog{max-height:calc(100dvh - 24px);overflow:auto}
