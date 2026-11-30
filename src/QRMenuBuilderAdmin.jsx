@@ -1,6 +1,6 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from './supabase';
-import {ArrowDown,ArrowUp,GripVertical} from 'lucide-react';
+import {ArrowDown,ArrowUp,GripVertical,ScanLine,Store,ExternalLink,ListChecks,Layers,CalendarClock,Megaphone,Image,CloudUpload,Search,ChevronRight,Utensils,Plus} from 'lucide-react';
 import {localizeCategory,localizeProduct} from './qrMenuTranslations';
 import {branchMenuConfigTable,normalizeProduct,prepareNativeQrRows} from './qrMenuNative';
 import QRPaperTag from './QRPaperTag';
@@ -15,6 +15,13 @@ import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCateg
 import {productFactsKey,productFactsForm,parseProductFacts,qrProductFacts} from './qrProductFacts.mjs';
 
 const locales=qrBuilderLanguages;
+const workspaceSections=[
+  {id:'items',label:'Позиции',icon:ListChecks},
+  {id:'categories',label:'Категории',icon:Layers},
+  {id:'schedule',label:'Расписание показа',icon:CalendarClock},
+  {id:'offer',label:'Спецпредложение',icon:Megaphone},
+  {id:'winter',label:'Шапки',icon:Image},
+];
 const blank=()=>({kind:'new',category:'',image:'',price:'',tags:[],names:{},descriptions:{},facts:productFactsForm()});
 const emptyOffer=()=>({enabled:false,product_id:'',image:'',seconds:5,titles:{},descriptions:{}});
 const texts=o=>Object.fromEntries(locales.filter(l=>String(o?.[l]||'').trim()).map(l=>[l,o[l].trim()]));
@@ -46,7 +53,22 @@ function Localized({label,value,onChange,large=false,limit=160}){
 }
 export default function QRMenuBuilderAdmin({initialBranch='BC5'}){
   const [branch,setBranch]=useState(qrBuilderBranches.includes(initialBranch)?initialBranch:'BC5');
-  return <section className="card span-2 qr-builder"><div className="qb-toolbar"><div><h3>Конструктор QR-меню</h3><p>Правки сначала сохраняются в черновик. Гости увидят их только после публикации филиала.</p></div><label>Филиал<select value={branch} onChange={e=>setBranch(e.target.value)}>{qrBuilderBranches.map(x=><option key={x}>{x}</option>)}</select></label></div><BranchBuilder key={branch} branch={branch}/></section>;
+  return <section className="card span-2 qr-builder qb-studio" aria-label="Конструктор QR-меню">
+    <header className="qb-studio-head">
+      <div className="qb-studio-brand">
+        <span className="qb-studio-mark" aria-hidden="true"><ScanLine size={27}/></span>
+        <div>
+          <span className="qb-eyebrow">RMS PRO · QR MENU</span>
+          <h3>Конструктор QR-меню</h3>
+        </div>
+      </div>
+      <div className="qb-studio-branch">
+        <label><span><Store size={14} aria-hidden="true"/> Филиал</span><select value={branch} onChange={e=>setBranch(e.target.value)}>{qrBuilderBranches.map(x=><option key={x}>{x}</option>)}</select></label>
+        <a className="qb-guest-link" href={'/qr-menu?branch='+encodeURIComponent(branch)} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
+      </div>
+    </header>
+    <BranchBuilder key={branch} branch={branch}/>
+  </section>;
 }
 function BranchBuilder({branch}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
@@ -56,6 +78,14 @@ function BranchBuilder({branch}){
   const [tab,setTab]=useState('items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
   const [editId,setEditId]=useState(''),[edit,setEdit]=useState(blank);
+  const editorForm=useRef(null);
+  useEffect(()=>{
+    if(tab!=='items'||!editId)return;
+    const element=editorForm.current;
+    if(!element)return;
+    element.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    element.focus({preventScroll:true});
+  },[tab,editId]);
   const [photoBusy,setPhotoBusy]=useState(false);
   const [categoryView,setCategoryView]=useState(''),[reorder,setReorder]=useState(null);
   const [deleteIntent,setDeleteIntent]=useState(null);
@@ -204,10 +234,28 @@ function BranchBuilder({branch}){
     }
     if(await write({...doc,winter_featured:next}))setWinterEdit(null);
   }
+  const pendingRevision=rev!==liveRev;
+  const stateLabel=!loaded?'Загрузка':pendingRevision?'Есть неопубликованный черновик':!rev?'Действующее меню без изменений':'Опубликовано';
   return <>
-    <div className="qb-toolbar qb-tabs"><nav aria-label="Конструктор">{[['items','Позиции'],['categories','Категории'],['schedule','Расписание показа'],['offer','Спецпредложение'],...(branch==='BC5'?[['winter','Шапки']]:[])].map(([k,v])=><button key={k} type="button" className={tab===k?'small primary':'small'} disabled={busy||Boolean(reorder)&&k!=='categories'} onClick={()=>{setDeleteIntent(null);if(k==='schedule')setScheduleCategory('');setTab(k);}}>{v}</button>)}</nav>
-      <button type="button" className="small primary" disabled={!loaded||busy||Boolean(reorder)||Boolean(pendingDelete)||rev===liveRev} onClick={()=>write(doc,true)}>Опубликовать {branch}</button></div>
-    <div role="status" className="qb-status">{status||(!rev?'Действующее меню без изменений':rev===liveRev?'Опубликовано':'Есть неопубликованный черновик')}</div>
+    <div className="qb-command-bar">
+      <div className="qb-command-info">
+        <span className="qb-pub-state" data-pending={pendingRevision}><span aria-hidden="true"/>{stateLabel}</span>
+        {loaded&&<span className="qb-command-count">{products.length} поз. · {cats.size} кат.</span>}
+      </div>
+      <button type="button" className="small primary qb-publish" disabled={!loaded||busy||Boolean(reorder)||Boolean(pendingDelete)||!pendingRevision} onClick={()=>write(doc,true)}>
+        <CloudUpload size={17} aria-hidden="true"/> Опубликовать {branch}
+      </button>
+    </div>
+    <div className="qb-workspace">
+      <nav className="qb-studio-nav" aria-label="Конструктор">
+        {workspaceSections.filter(x=>x.id!=='winter'||branch==='BC5').map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+          disabled={busy||Boolean(reorder)&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');setTab(id);}}>
+          <Icon size={17} aria-hidden="true"/><span>{label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
+        </button>)}
+        <p>Сохраняй правки в черновик. Гости увидят их только после публикации.</p>
+      </nav>
+      <div className="qb-content">
+        <div role="status" className="qb-status" data-has-message={Boolean(status)}>{status}</div>
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}
     {loaded&&tab==='categories'&&<><form className="qb-form" onSubmit={saveCategory}><h4>{categoryId?'Редактировать свою категорию':'Новая категория'}</h4>
@@ -248,8 +296,8 @@ function BranchBuilder({branch}){
           <button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>showCategoryItem(p)}>Редактировать</button></li>)}</ol>
         {reorder&&<div className="qb-toolbar"><button type="button" className="small primary" disabled={busy} onClick={saveOrder}>Сохранить порядок в черновик</button><button type="button" className="small" disabled={busy} onClick={()=>setReorder(null)}>Отменить перестановку</button></div>}
       </section></>}
-    {loaded&&tab==='items'&&<><div className="qb-toolbar"><label>Поиск позиции<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setLimit(35);}}/></label><label>Категория<select value={filter} onChange={e=>{setFilter(e.target.value);setLimit(35);}}><option value="">Все категории</option>{[...cats].map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label><button className="small primary" type="button" onClick={()=>openItem()}>+ Новая позиция</button></div>
-      {editId&&<form className="qb-form" onSubmit={saveItem}><h4>{editId==='new'?'Новая позиция':qrBuilderText(edit.names,'ru')}</h4>
+    {loaded&&tab==='items'&&<><div className="qb-item-tools"><label><span><Search size={14} aria-hidden="true"/> Поиск позиции</span><input type="search" placeholder="Название блюда или категория" value={search} onChange={e=>{setSearch(e.target.value);setLimit(35);}}/></label><label>Категория<select value={filter} onChange={e=>{setFilter(e.target.value);setLimit(35);}}><option value="">Все категории</option>{[...cats].map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label><button className="small primary" type="button" onClick={()=>openItem()}><Plus size={16} aria-hidden="true"/> Новая позиция</button></div>
+      {editId&&<form className="qb-form qb-item-editor" tabIndex={-1} ref={editorForm} onSubmit={saveItem}><h4>{editId==='new'?'Новая позиция':qrBuilderText(edit.names,'ru')}</h4>
         <Localized label="Название" value={edit.names} onChange={names=>setEdit({...edit,names})}/>
         <Localized label="Описание" value={edit.descriptions} onChange={descriptions=>setEdit({...edit,descriptions})} large limit={2000}/>
         <fieldset><legend>Параметры блюда</legend>
@@ -267,8 +315,14 @@ function BranchBuilder({branch}){
         <fieldset className="qb-tags"><legend>Бирки</legend>{Object.entries(tagLabels).map(([k,v])=><label className="qb-tag-option" key={k}><QRPaperTag code={k}/><input aria-label={v} type="checkbox" checked={edit.tags.includes(k)} onChange={e=>setEdit({...edit,tags:e.target.checked?[...edit.tags,k]:edit.tags.filter(x=>x!==k)})}/></label>)}</fieldset>
         {edit.kind==='new'&&<label><input type="checkbox" checked={edit.hidden} onChange={e=>setEdit({...edit,hidden:e.target.checked})}/> Скрыть позицию</label>}
         <div><button type="submit" className="small primary" disabled={busy||photoBusy}>Сохранить в черновик</button> <button type="button" className="small" onClick={()=>setEditId('')}>Закрыть</button></div></form>}
-      <ul className="qb-list">{matching.slice(0,limit).map(p=><li key={p.id}><span><b>{p.name}</b><small>{cats.get(p.category)}{p.hidden?' · Скрыто':''}{tagsForProduct({categoryNames:{ru:cats.get(p.category)}},p.draft?.tags??oldTags[p.id]).map(k=>' · '+tagLabels[k])}</small></span><button type="button" className="small" onClick={()=>openItem(p)}>Редактировать</button></li>)}</ul>
-      {!matching.length&&<p>Позиций не найдено</p>}{matching.length>limit&&<button type="button" className="small" onClick={()=>setLimit(n=>n+35)}>Показать ещё</button>}</>}
+      <div className="qb-item-results"><span>Позиции меню</span><small>{Math.min(limit,matching.length)} из {matching.length}</small></div>
+      <ul className="qb-list qb-item-list">{matching.slice(0,limit).map(p=><li key={p.id} data-editing={editId===p.id}>
+        <span className="qb-item-glyph" aria-hidden="true"><Utensils size={16}/></span>
+        <span className="qb-item-copy"><b>{p.name}</b><small>{cats.get(p.category)||p.category}</small></span>
+        <span className="qb-item-tags">{p.hidden&&<span data-hidden="true">Скрыто</span>}{tagsForProduct({categoryNames:{ru:cats.get(p.category)}},p.draft?.tags??oldTags[p.id]).map(k=><span key={k}>{tagLabels[k]}</span>)}</span>
+        <button type="button" className="small qb-edit-action" onClick={()=>{if(editId===p.id){editorForm.current?.scrollIntoView({block:'start'});editorForm.current?.focus({preventScroll:true});}else openItem(p);}}>Редактировать</button></li>)}</ul>
+      {!matching.length&&<p className="qb-empty">Позиции не найдены. Попробуй изменить запрос или выбрать другую категорию.</p>}
+      {matching.length>limit&&<button type="button" className="small qb-more" onClick={()=>setLimit(n=>n+35)}>Показать ещё</button>}</>}
     {loaded&&branch==='BC5'&&tab==='winter'&&<form className="qb-form" onSubmit={saveWinter}>
       <h4>Шапка QR-меню BC5</h4>
       <p>Фото берётся из карточки. Лозунг необязателен: если поле языка пустое, гости увидят фото без лозунга. Без новой настройки остаётся текущая шапка с глинтвейном. Чтобы вернуть классическую шапку, отключи или очисти выбор, сохрани черновик и опубликуй BC5.</p>
@@ -298,5 +352,7 @@ function BranchBuilder({branch}){
       <Localized label="Текст, необязательно" value={o.descriptions} onChange={descriptions=>updateOffer({descriptions})} large limit={400}/>
       <div><button type="submit" className="small primary" disabled={busy}>Сохранить в черновик</button></div>
     </form>}
+      </div>
+    </div>
   </>;
 }

@@ -38,3 +38,118 @@
 }
 .qr-builder .qb-category-delete{border-color:#b16655;}
 .qr-builder .qb-delete-action:not(:disabled){color:var(--danger,#9b3528);border-color:#b16655;}
+
+/* Administration only. The public QR menu does not use these classes. */
+.qr-builder.qb-studio{
+  --qb-ink:#12233b;--qb-muted:#506581;--qb-rule:#dce5f0;--qb-surface:#fff;--qb-wash:#f2f6fc;--qb-accent:#2552c1;
+  container:qb-studio / inline-size;gap:0;padding:0;border:1px solid #d9e4f1;border-radius:22px;
+  background:var(--qb-surface);color:var(--qb-ink);box-shadow:0 14px 38px #18335610;min-width:0
+}
+.qb-studio .qb-studio-head{
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:22px;padding:25px 28px;
+  border-radius:21px 21px 0 0;color:#f7faff;
+  background:radial-gradient(ellipse at 72% -25%,#2a508e 0%,transparent 52%),linear-gradient(108deg,#12243f 0%,#1a365d 100%)
+}
+.qb-studio .qb-studio-brand,.qb-studio .qb-studio-branch{display:flex;align-items:center;gap:14px;min-width:0}
+.qb-studio .qb-studio-mark{
+  display:grid;place-items:center;flex:0 0 54px;height:54px;border:1px solid #ffffff43;border-radius:16px;
+  color:#d8eeff;background:#ffffff12
+}
+.qb-studio .qb-eyebrow{display:block;color:#c1d7f1;font-size:10px;font-weight:750;letter-spacing:.15em;margin-bottom:3px}
+.qb-studio .qb-studio-head h3{color:inherit;font-size:clamp(1.15rem,3vw,1.6rem);font-weight:760;letter-spacing:-.026em;line-height:1.18}
+.qb-studio .qb-studio-branch label{display:flex;align-items:center;gap:8px;color:#e7f1ff;font-size:13px}
+.qb-studio .qb-studio-branch label span,.qb-studio .qb-guest-link{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.qb-studio .qb-studio-branch select{width:auto;min-width:77px;color:#142840;background:#fff;border-color:#d5e0ed;border-radius:10px}
+.qb-studio .qb-guest-link{
+  min-height:40px;padding:8px 12px;border:1px solid #ffffff5c;border-radius:10px;color:#eef6ff;
+  text-decoration:none;font-size:13px;font-weight:680;background:#ffffff0e
+}
+.qb-studio .qb-guest-link:hover{background:#ffffff24;color:white}
+.qb-studio .qb-command-bar{
+  position:sticky;top:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:8px;
+  border-bottom:1px solid var(--qb-rule);padding:11px 20px;background:#fff
+}
+.qb-studio .qb-command-info{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.qb-studio .qb-pub-state{
+  display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 10px;
+  color:#156043;background:#eaf7f0;font-size:12px;font-weight:750;line-height:1.25
+}
+.qb-studio .qb-pub-state>span{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:currentColor}
+.qb-studio .qb-pub-state[data-pending="true"]{color:#824600;background:#fff1d6}
+.qb-studio .qb-command-count{color:var(--qb-muted);font-variant-numeric:tabular-nums;font-size:12px}
+.qb-studio .qb-publish,.qb-studio .qb-item-tools button{display:inline-flex;justify-content:center;align-items:center;gap:7px;white-space:nowrap;min-height:40px;border-radius:11px}
+.qb-studio .qb-publish:not(:disabled){background:#2552c1;border-color:#2552c1;color:#fff}
+.qb-studio .qb-publish:not(:disabled):hover{background:#173b9f}
+.qb-studio .qb-workspace{display:grid;grid-template-columns:205px minmax(0,1fr);align-items:start;min-width:0;}
+.qb-studio .qb-studio-nav{
+  position:sticky;top:64px;display:grid;align-content:start;gap:5px;padding:18px 12px;min-width:0
+}
+.qb-studio .qb-studio-nav .qb-nav-button{
+  display:grid;grid-template-columns:18px minmax(0,1fr) 13px;align-items:center;text-align:start;gap:8px;
+  width:100%;min-height:42px;padding:7px 9px;border:1px solid transparent;border-radius:10px;
+  background:none;color:#364f72;font:inherit;font-size:13px;font-weight:670;cursor:pointer
+}
+.qb-studio .qb-nav-button:hover:not(:disabled){background:var(--qb-wash)}
+.qb-studio .qb-nav-button[aria-pressed="true"]{background:#eaf0ff;color:#1a46b6;border-color:#d7e3ff}
+.qb-studio .qb-nav-chevron{opacity:0}
+.qb-studio .qb-nav-button[aria-pressed="true"] .qb-nav-chevron{opacity:1}
+.qb-studio .qb-nav-button:disabled{opacity:.6;cursor:default}
+.qb-studio .qb-studio-nav p{padding:10px 8px 0;color:var(--qb-muted);font-size:12px;line-height:1.5}
+.qb-studio .qb-content{
+  display:grid;align-content:start;gap:12px;min-width:0;min-height:315px;
+  padding:17px;background:#f4f7fc;border-left:1px solid var(--qb-rule);border-radius:0 0 21px
+}
+.qb-studio .qb-form,.qb-studio .qb-item-tools{background:white;border-color:var(--qb-rule);border-radius:15px}
+.qb-studio .qb-form{padding:16px}
+.qb-studio .qb-form h4{font-size:16px;font-weight:750;letter-spacing:-.012em}
+.qb-studio .qb-content .qb-status:empty{display:none}
+.qb-studio .qb-status[data-has-message="true"]{padding:8px 10px;border:1px solid #dbe6f4;border-radius:9px;color:#334f77;background:#fafdff}
+.qb-studio .qb-item-tools{
+  display:grid;grid-template-columns:minmax(145px,1.35fr) minmax(130px,1fr) auto;gap:10px;align-items:end;
+  padding:12px;border:1px solid var(--qb-rule)
+}
+.qb-studio .qb-item-tools label>span{display:flex;align-items:center;gap:5px}
+.qb-studio .qb-item-results{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:2px 4px 0;font-size:14px;font-weight:740;}
+.qb-studio .qb-item-results small,.qb-studio .qb-item-copy small{color:var(--qb-muted);font-size:12px;font-weight:500}
+.qb-studio .qb-item-list{display:grid;gap:5px}
+.qb-studio .qb-item-list li{
+  display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;gap:10px;align-items:center;
+  padding:8px;border:1px solid var(--qb-rule);border-radius:11px;background:#fff
+}
+.qb-studio .qb-item-list li:hover,.qb-studio .qb-item-list li[data-editing="true"]{border-color:#b1c6f1;background:#fafdff}
+.qb-studio .qb-item-glyph{display:grid;place-items:center;height:34px;border-radius:9px;color:#3759a6;background:#ebf1fb}
+.qb-studio .qb-item-copy{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.qb-studio .qb-item-tags{display:flex;flex-wrap:wrap;justify-content:end;gap:4px}
+.qb-studio .qb-item-tags>span{border-radius:999px;background:#edf2fc;color:#304b88;padding:3px 7px;font-size:10px;white-space:nowrap}
+.qb-studio .qb-item-tags>[data-hidden]{color:#714700;background:#fff0d8}
+.qb-studio .qb-edit-action{border-radius:9px;justify-self:end}
+.qb-studio .qb-more{justify-self:center}
+.qb-studio .qb-empty{padding:20px;text-align:center;border:1px dashed #bdcce0;border-radius:12px;color:var(--qb-muted);background:#fff}
+.qb-studio .qb-item-editor{scroll-margin-top:74px}
+.qb-studio :is(button,a,input,select,textarea):focus-visible{outline:2px solid #547de0;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+  .qb-studio .qb-nav-button,.qb-studio .qb-guest-link,.qb-studio .qb-item-list li{transition:background-color .16s,border-color .16s,color .16s}
+}
+@container qb-studio (max-width:790px){
+  .qb-studio .qb-workspace{grid-template-columns:minmax(0,1fr)}
+  .qb-studio .qb-studio-nav{position:static;display:flex;gap:5px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--qb-rule)}
+  .qb-studio .qb-studio-nav .qb-nav-button{width:auto;flex:none;grid-template-columns:18px auto;white-space:nowrap;min-height:38px}
+  .qb-studio .qb-nav-chevron,.qb-studio .qb-studio-nav p{display:none}
+  .qb-studio .qb-content{border-left:none;border-radius:0 0 21px 21px}
+}
+@container qb-studio (max-width:570px){
+  .qb-studio .qb-studio-head{padding:16px;gap:12px}
+  .qb-studio .qb-studio-mark{height:44px;flex-basis:44px;border-radius:13px}
+  .qb-studio .qb-studio-branch{gap:8px;flex-wrap:wrap}
+  .qb-studio .qb-command-bar{padding:8px 10px}
+  .qb-studio .qb-command-count{display:none}
+  .qb-studio .qb-content{padding:9px;gap:8px}
+  .qb-studio .qb-form{padding:10px}
+  .qb-studio .qb-item-tools{grid-template-columns:minmax(0,1fr);padding:9px;}
+  .qb-studio .qb-item-tools button{justify-self:start;}
+  .qb-studio .qb-item-list li{grid-template-columns:29px minmax(0,1fr) auto;gap:5px;padding:6px}
+  .qb-studio .qb-item-glyph{height:29px}
+  .qb-studio .qb-item-tags{grid-row:2;grid-column:2/-1;justify-content:start}
+  .qb-studio .qb-item-tags:empty{display:none}
+  .qb-studio .qb-edit-action{grid-column:3;grid-row:1;font-size:12px}
+}
