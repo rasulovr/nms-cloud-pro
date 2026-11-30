@@ -51,6 +51,8 @@ for(const name of ['Dashboard','Finance'])for(const branch of ['__all__','A'])fo
   if(!profit.available)assert.doesNotMatch(text,/data-chart="net"/,`${name}: blocked profit chart`)
  }
  if(profit.available)assert.match(out.html,profit.net===0?/0\.00/:/60\.00/)
+ if(profit.available&&name==='Dashboard')assert.doesNotMatch(out.html,/Расчёт за месяц ·/)
+ if(profit.available&&name==='Finance')assert.match(out.html,/Расчёт за месяц ·/)
  if(profit.preliminary)for(const text of Object.values(out).filter(v=>v!==undefined)){assert.match(text,/Предварительный результат до комиссии/);assert.match(text,/не вычтена/);assert.doesNotMatch(text,/missing-coverage-manifest/)}
 }
 assert.ok(!part.includes('const financeNet = parseNum(stats.revenue) - financeTotalExpenses'),'No arithmetic resurrection')

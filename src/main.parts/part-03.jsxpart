@@ -2135,7 +2135,6 @@ function Dashboard({ t }) {
   const isIncompleteMonth = Number(year) === today.getFullYear() && Number(month) === today.getMonth() + 1 && today.getDate() < new Date(year, month, 0).getDate()
 
   return <section id="dashboardPage" className="rms-executive-dashboard">
-    <ProfitabilitySourceNotice profit={verifiedProfit}/>
     <section className="dashboard-v23-head">
       <div>
         <h2>Dashboard</h2>
@@ -2153,7 +2152,7 @@ function Dashboard({ t }) {
       <div className="dash-kpi dash-kpi-blue"><span className="dash-kpi-icon">↗</span><div><em>Выручка за месяц</em><strong>{fmt(verifiedProfit.mode==='october-dashboard'&&verifiedProfit.available?verifiedProfit.revenue:data.revenue)} <small>AZN</small></strong><p className="dash-trend-value" style={{ color: revenueChange == null ? '#64748b' : revenueChange >= 0 ? '#10b981' : '#ef4444', fontWeight: 900 }} title={revenueCompareTooltip}>{revenueChange == null ? '' : revenueChange >= 0 ? '▲' : '▼'} {formatProfitabilityComparison(revenueChange==null?null:Math.abs(revenueChange),pct)}</p></div></div>
       <div className="dash-kpi dash-kpi-purple"><span className="dash-kpi-icon">▥</span><div><em>Расходы</em><strong>{fmt(verifiedProfit.mode==='october-dashboard'&&verifiedProfit.available?verifiedProfit.expenses:data.expenses)} <small>AZN</small></strong><p>{data.revenue ? pct(data.expenses / data.revenue * 100) : '0.0%'} от выручки</p></div></div>
       <div className={`dash-kpi dash-kpi-green ${verifiedProfit.net != null && verifiedProfit.net < 0 ? 'dash-kpi-negative' : ''}`}><span className="dash-kpi-icon">▟</span><div><em>{profitStatusText(verifiedProfit)}</em><strong>{formatVerifiedProfit(verifiedProfit.net,fmt)} <small>AZN</small></strong><p className={profitChange >= 0 ? 'good' : 'bad'}>{formatProfitabilityComparison(profitChange,pct)}</p></div></div>
-      <div className={`dash-kpi dash-kpi-red ${verifiedProfit.net != null && verifiedProfit.net < 0 ? 'dash-kpi-negative' : ''}`}><span className="dash-kpi-icon">%</span><div><em>{profitStatusText(verifiedProfit,'margin')}</em><strong>{formatVerifiedProfit(verifiedProfit.margin,pct)}</strong><p>по указанной базе расчёта</p></div></div>
+      <div className={`dash-kpi dash-kpi-red ${verifiedProfit.net != null && verifiedProfit.net < 0 ? 'dash-kpi-negative' : ''}`}><span className="dash-kpi-icon">%</span><div><em>{profitStatusText(verifiedProfit,'margin')}</em><strong>{formatVerifiedProfit(verifiedProfit.margin,pct)}</strong><p>{verifiedProfit.basis==='before-unverified-bank-commission'?'Банковская комиссия не вычтена':'по указанной базе расчёта'}</p></div></div>
       <div className="dash-kpi dash-kpi-forecast"><span className="dash-kpi-icon">◌</span><div><em>Food Cost</em><strong>{pct(foodCostPct)}</strong><p>{fmt(data.foodCostAmount)} AZN</p></div></div>
       {!forecastClosed && <div className="dash-kpi dash-kpi-forecast"><span className="dash-kpi-icon">⌁</span><div><em>Прогноз выручки</em><strong>{(data.forecastAvailable === false ? '—' : fmt(data.forecastRevenue))} <small>AZN</small></strong><p>{data.forecastLabel || 'до конца месяца'}</p></div></div>}
       {!forecastClosed && <div className={`dash-kpi dash-kpi-target ${data.forecastProfit < 0 ? 'dash-kpi-negative' : ''}`}><span className="dash-kpi-icon">◎</span><div><em>Прогноз прибыли</em><strong>{(data.forecastAvailable === false ? '—' : fmt(data.forecastProfit))} <small>AZN</small></strong><p>прогноз месяца</p></div></div>}
@@ -2220,7 +2219,7 @@ function Dashboard({ t }) {
           showShare
           stackWolt
         />
-        {verifiedProfit.available ? <MiniBarChart rows={netBranchRows} valueKey="net" title={profitStatusText(verifiedProfit)+' по филиалам'} subtitle="По указанной базе расчёта; ограничения перечислены выше" showShare /> : <ProfitabilitySourceNotice profit={verifiedProfit} />}
+        {verifiedProfit.available ? <MiniBarChart rows={netBranchRows} valueKey="net" title={profitStatusText(verifiedProfit)+' по филиалам'} subtitle="Методика и источники в разделе «Финансы»" showShare /> : <ProfitabilitySourceNotice profit={verifiedProfit} />}
       </div>
       <div className="card dashboard-v23-insights dashboard-v25-insights">
         <div className="card-head"><div><h3>Ключевые выводы</h3><p className="hint">Автоматический summary по выбранному месяцу</p></div></div>
