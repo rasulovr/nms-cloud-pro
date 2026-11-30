@@ -8,6 +8,7 @@ import {tagLabels,tagCodes,tagsForProduct,isNewProduct} from './qrMenuTags.mjs';
 import {emptyQrBuilder,cleanQrBuilder,qrBuilderBranches,qrBuilderLanguages,qrBuilderText,qrBuilderImage,qrBuilderApplyOrder,qrBuilderMoveRow,qrBuilderTransferOrder,qrBuilderOverlay,cleanWinterFeatured,qrWinterFeatured,winterSloganForm,winterSloganLimit} from './qrMenuBuilder.mjs';
 import './QRMenuBuilderAdmin.css';
 import QRPositionPhoto from './QRPositionPhoto';
+import QROpeningOfferPreview from './QROpeningOfferPreview';
 import QRDisplayScheduleEditor from './QRDisplayScheduleEditor';
 import {qrIsScheduledNovelty} from './qrDisplaySchedule.mjs';
 import {qrPositionEffectiveImage,qrPositionPhotoEdit} from './qrPositionPhoto.mjs';
@@ -197,6 +198,7 @@ function BranchBuilder({branch}){
   }
   const [offerEdit,setOfferEdit]=useState(null);
   const o=offerEdit||doc.offer||emptyOffer();
+  const offerProduct=useMemo(()=>qrBuilderOverlay(base,doc,branch).find(p=>p.id===o.product_id&&p.is_available!==false&&!p.is_stopped),[base,doc,branch,o.product_id]);
   function updateOffer(patch){setOfferEdit({...o,...patch});}
   async function saveOffer(e){
     e.preventDefault();
@@ -344,14 +346,14 @@ function BranchBuilder({branch}){
       {w.enabled&&winterProduct&&<div className="qb-languages"><b>Полный лозунг (необязательно)</b>{['ru','en','az'].map(l=><label key={l}>{l.toUpperCase()}<input aria-label={'Полный лозунг '+l.toUpperCase()} maxLength={winterSloganLimit} value={w.slogans?.[l]||''} onChange={e=>updateWinter({slogans:{...w.slogans,[l]:e.target.value}})}/></label>)}</div>}
       <div><button type="submit" className="small primary" disabled={busy}>Сохранить в черновик</button></div>
     </form>}
-    {loaded&&tab==='offer'&&<form className="qb-form" onSubmit={saveOffer}><h4>Заставка при открытии QR</h4><p>Фотография заполняет экран. Заставка исчезает сама либо по нажатию.</p>
-      <label><input type="checkbox" checked={o.enabled} onChange={e=>updateOffer({enabled:e.target.checked})}/> Показывать гостям</label>
+    {loaded&&tab==='offer'&&<div className="qb-offer-layout"><form className="qb-form" onSubmit={saveOffer}><h4>Заставка при открытии QR</h4><p>Фотография заполняет экран. Заставка исчезает сама либо по нажатию.</p>
+      <label className="qb-offer-enabled"><input type="checkbox" checked={o.enabled} onChange={e=>updateOffer({enabled:e.target.checked})}/> Показывать гостям</label>
       <div className="qb-row"><label>Блюдо<select value={o.product_id} onChange={e=>updateOffer({product_id:e.target.value})}><option value="">Выбрать</option>{products.filter(p=>!p.hidden).map(p=><option key={p.id} value={p.id}>{p.name} · {cats.get(p.category)}</option>)}</select></label><label>Секунд<input type="number" min="3" max="12" required value={o.seconds} onChange={e=>updateOffer({seconds:e.target.value})}/></label>
       <label>Отдельное фото, необязательно<input value={o.image} placeholder="По умолчанию фото блюда" onChange={e=>updateOffer({image:e.target.value})}/></label></div>
       <Localized label="Заголовок, необязательно" value={o.titles} onChange={titles=>updateOffer({titles})}/>
       <Localized label="Текст, необязательно" value={o.descriptions} onChange={descriptions=>updateOffer({descriptions})} large limit={400}/>
       <div><button type="submit" className="small primary" disabled={busy}>Сохранить в черновик</button></div>
-    </form>}
+    </form><QROpeningOfferPreview settings={o} product={offerProduct}/></div>}
       </div>
     </div>
   </>;

@@ -162,3 +162,22 @@
 .qr-builder.qb-studio .qb-studio-branch label{display:flex;flex-direction:row;align-items:center}
 .qr-builder.qb-studio .qb-studio-branch label span{display:inline-flex;align-items:center;color:#dcecff}
 .qb-studio .qb-studio-branch :is(select,.qb-guest-link){box-sizing:border-box;height:46px;min-height:46px;margin:0}
+
+/* Draft opening screen: review updates alongside the form. */
+.qb-studio .qb-offer-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,300px);gap:14px;align-items:start}
+.qb-studio .qb-offer-layout .qb-form{min-width:0}
+.qb-studio .qb-offer-enabled{display:flex!important;justify-self:start;flex-direction:row;align-items:center;gap:8px}
+.qb-studio .qb-offer-enabled input{appearance:auto!important;width:17px!important;height:17px!important;min-height:0!important;margin:0;accent-color:var(--qb-accent)}
+.qb-offer-preview{display:grid;gap:10px;min-width:0;border:1px solid var(--qb-rule);border-radius:15px;padding:14px;background:#fff}
+.qb-offer-preview-heading,.qb-offer-preview-options,.qb-offer-preview-options>div{display:flex;align-items:center;gap:6px}
+.qb-offer-preview-heading svg{color:var(--qb-accent)}
+.qb-offer-preview-options{flex-wrap:wrap;justify-content:space-between}
+.qb-offer-preview-options button[aria-pressed="true"]{background:#eaf0ff;color:#1a46b6;border-color:#b4c9fa}
+.qb-offer-preview-options .qb-offer-preview-play{display:inline-flex;gap:4px;align-items:center}
+.qb-offer-preview-stage{position:relative;width:100%;max-width:320px;aspect-ratio:390/844;margin-inline:auto;border-radius:16px;overflow:hidden;isolation:isolate;background:#112027}
+.qb-studio .qb-offer-preview p{font-size:12px;line-height:1.4;color:var(--qb-muted)}
+.qb-studio .qb-offer-preview p.qb-offer-preview-empty{display:grid;place-items:center;text-align:center;height:100%;padding:20px;color:#e2eaf0;box-sizing:border-box}
+@container qb-studio (max-width:860px){
+  .qb-studio .qb-offer-layout{grid-template-columns:minmax(0,1fr)}
+  .qb-studio .qb-offer-preview{grid-row:1}
+}
