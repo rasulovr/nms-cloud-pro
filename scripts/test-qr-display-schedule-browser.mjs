@@ -59,7 +59,7 @@ try{
  assert(await form.getByRole('listitem').count()>5);
  assert.equal(await breakfastRow.getByRole('button',{name:/Без расписания/}).getAttribute('aria-expanded'),'true');
  await breakfastRow.getByRole('button',{name:'+ Интервал',exact:true}).click();
- await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
+ await breakfastRow.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
  await form.getByRole('alert').waitFor();
  assert.equal(draft.revision,0);
  await breakfastRow.getByLabel('Начало 1').fill('09:00');
@@ -76,7 +76,9 @@ try{
  }
  await lunchRow.getByRole('button',{name:/Опустить:/}).click();
  await lunchRow.getByRole('button',{name:/Поднять:/}).click();
- await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
+ await lunchRow.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
+ await lunchRow.getByRole('status').waitFor();
+ assert.equal(await lunchRow.getByRole('status').textContent(),'Сохранено в черновик');
  await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
  assert.deepEqual(draft.document.display_schedule.categories[breakfast],{priority:null,windows:[{days:[0],start:'09:00',end:'13:00'}],outside_position:3});
  assert.equal(draft.document.display_schedule.category_order[0],lunch);
