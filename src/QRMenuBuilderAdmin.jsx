@@ -11,7 +11,7 @@ import QRPositionPhoto from './QRPositionPhoto';
 import QRDisplayScheduleEditor from './QRDisplayScheduleEditor';
 import {qrIsScheduledNovelty} from './qrDisplaySchedule.mjs';
 import {qrPositionEffectiveImage,qrPositionPhotoEdit} from './qrPositionPhoto.mjs';
-import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory} from './qrMenuCategoryDeletion.mjs';
+import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory,qrBuilderArchivedCategoryIds,qrBuilderRestoreSourceCategory} from './qrMenuCategoryDeletion.mjs';
 import {productFactsKey,productFactsForm,parseProductFacts,qrProductFacts} from './qrProductFacts.mjs';
 
 const locales=qrBuilderLanguages;
@@ -75,7 +75,10 @@ function BranchBuilder({branch}){
     }).catch(e=>{if(active)setStatus(errText(e));});
     return()=>{active=false;};
   },[branch]);
-  const cats=useMemo(()=>new Map([...qrBuilderCategorySources(base,doc.items).map(p=>[p.category,qrBuilderText(p.categoryNames,'ru')||localizeCategory(p.category,'ru')||p.category]),...Object.entries(doc.categories).map(([k,x])=>[k,qrBuilderText(x.names,'ru')])]),[base,doc.categories,doc.items]);
+  const allCats=useMemo(()=>new Map([...qrBuilderCategorySources(base,doc.items).map(p=>[p.category,qrBuilderText(p.categoryNames,'ru')||localizeCategory(p.category,'ru')||p.category]),...Object.entries(doc.categories).map(([k,x])=>[k,qrBuilderText(x.names,'ru')])]),[base,doc.categories,doc.items]);
+  const archivedCategoryIds=useMemo(()=>qrBuilderArchivedCategoryIds(doc,base),[doc,base]);
+  const archivedCategories=[...allCats].filter(([id])=>archivedCategoryIds.has(id));
+  const cats=useMemo(()=>new Map([...allCats].filter(([id])=>!archivedCategoryIds.has(id))),[allCats,archivedCategoryIds]);
   const byId=useMemo(()=>new Map(base.map(p=>[String(p.id),p])),[base]);
   const products=useMemo(()=>{
     const ids=[...new Set([...byId.keys(),...Object.keys(doc.items)])];
@@ -210,19 +213,22 @@ function BranchBuilder({branch}){
     {loaded&&tab==='categories'&&<><form className="qb-form" onSubmit={saveCategory}><h4>{categoryId?'Редактировать свою категорию':'Новая категория'}</h4>
       <Localized label="Название" value={catNames} onChange={setCatNames} limit={100}/>
       <div><button type="submit" className="small primary" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)}>Сохранить в черновик</button>{categoryId&&<button type="button" className="small" onClick={()=>{setCategoryId('');setCatNames({});}}>Отмена</button>}</div></form>
+      {archivedCategories.length>0&&<details className="qb-form"><summary>Убранные пустые категории ({archivedCategories.length})</summary>
+        {archivedCategories.map(([id,name])=><div className="qb-row" key={id}><span>{name}</span><button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={async()=>{if(await write(qrBuilderRestoreSourceCategory(doc,id)))chooseCategory(id);}}>Восстановить</button></div>)}
+      </details>}
       <section className="qb-form qb-category-items" aria-label="Позиции в категории">
         <div className="qb-toolbar"><label>Категория<select value={activeCategory} disabled={busy||Boolean(reorder)} onChange={e=>chooseCategory(e.target.value)}>{[...cats].map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label>
           {activeCategory&&<button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>{setScheduleCategory(activeCategory);setTab('schedule');}}>Время показа</button>}
           {doc.categories[activeCategory]&&<button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>{setCategoryId(activeCategory);setCatNames(doc.categories[activeCategory].names);}}>Редактировать название</button>}
           <button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)||!activeCategory} onClick={()=>{setFilter(activeCategory);setSearch('');openItem({id:'new',category:activeCategory});setTab('items');}}>+ Позиция в категории</button>
           {activeCategory&&<button type="button" className="small qb-delete-action" disabled={busy||Boolean(reorder)||!canRemoveCategory||Boolean(pendingDelete)} aria-describedby={!canRemoveCategory?'qb-category-protected':undefined} onClick={()=>setDeleteIntent({source:activeCategory,destination:''})}>Удалить категорию</button>}</div>
-        {activeCategory&&!canRemoveCategory&&<p className="qb-order-help" id="qb-category-protected">Системную категорию нельзя удалить в конструкторе. Из неё можно перенести позиции.</p>}
+        {activeCategory&&!canRemoveCategory&&<p className="qb-order-help" id="qb-category-protected">Из исходной категории сначала нужно перенести все позиции, включая скрытые. После этого её можно убрать.</p>}
         {pendingDelete&&<form className="qb-form qb-category-delete" aria-label="Подтверждение удаления категории" onSubmit={removeCategory}>
           <h4>Удалить категорию «{cats.get(activeCategory)}»?</h4>
           {visibleCategoryProducts.length>0?<>
             <p>Все позиции ({visibleCategoryProducts.length}), включая скрытые, будут перенесены в конец выбранной категории в текущем порядке. Ни одно блюдо не удалится.</p>
             {deleteDestinations.length>0?<label>Куда перенести позиции<select required autoFocus value={pendingDelete.destination} disabled={busy} onChange={e=>setDeleteIntent({...pendingDelete,destination:e.target.value})}><option value="">Выбрать категорию</option>{deleteDestinations.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>:<p>Сначала создай другую категорию для переноса.</p>}
-          </>:<p>Категория пуста. Ни одно блюдо не удалится.</p>}
+          </> :<p>{doc.categories[activeCategory]?'Категория пуста. Ни одно блюдо не удалится.':'Пустая категория уйдёт из конструктора. Исходное меню не изменится, категорию можно восстановить.'}</p>}
           <p className="qb-order-help">Правка сохранится в черновик. Гости увидят её только после публикации меню {branch}.</p>
           <div className="qb-row"><button type="button" className="small" autoFocus={!visibleCategoryProducts.length||!deleteDestinations.length} disabled={busy} onClick={()=>setDeleteIntent(null)}>Отмена</button>
             <button type="submit" className="small qb-delete-action" disabled={busy||(visibleCategoryProducts.length>0&&!pendingDelete.destination)}>{visibleCategoryProducts.length>0?'Перенести и удалить в черновике':'Удалить в черновике'}</button></div>

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {emptyQrBuilder,qrBuilderApplyOrder,qrBuilderOverlay} from '../src/qrMenuBuilder.mjs';
-import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory} from '../src/qrMenuCategoryDeletion.mjs';
+import {emptyQrBuilder,cleanQrBuilder,qrBuilderApplyOrder,qrBuilderOverlay} from '../src/qrMenuBuilder.mjs';
+import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory,qrBuilderArchivedCategoryIds,qrBuilderRestoreSourceCategory} from '../src/qrMenuCategoryDeletion.mjs';
 
 const src='cat:11111111-1111-4111-8111-111111111111';
 const dst='cat:22222222-2222-4222-8222-222222222222';
@@ -41,6 +41,23 @@ assert.deepEqual(defaultSource.moved,[other,dish]); // visible native source ord
 const native=qrBuilderDeleteCategory({doc:mock,base,source:src,destination:'SOUP'});
 assert.deepEqual(native.document.order.SOUP,[null,other,dish]);
 assert.equal(qrBuilderOverlay([{id:other,category:'SOUP',price:13,variants:[{cents:100}]}],native.document,'BC5')[0].variants[0].cents,100);
+
+const roast='Блюда с Ростбифом (Новинка от Шеф-повара)';
+const roastMenu=[...base,{id:'roast-beef',category:roast}];
+const reclassified={...mock,items:{...mock.items,'roast-beef':{kind:'existing',category:'SOUP'}}};
+assert(!qrBuilderCanRemoveCategory(mock,roastMenu,roast));
+assert(!qrBuilderCanRemoveCategory({...reclassified,items:{...reclassified.items,orphan:{kind:'existing',category:roast,hidden:true}}},roastMenu,roast));
+assert(qrBuilderCanRemoveCategory(reclassified,roastMenu,roast));
+const archived=qrBuilderDeleteCategory({doc:reclassified,base:roastMenu,source:roast}).document;
+assert.deepEqual(archived.items,reclassified.items);
+assert.deepEqual(archived.order,reclassified.order);
+assert.deepEqual(archived.archived_source_categories,[roast]);
+assert.deepEqual([...qrBuilderArchivedCategoryIds(cleanQrBuilder(archived),roastMenu)],[roast]);
+assert.equal(qrBuilderCanRemoveCategory(archived,roastMenu,roast),false);
+assert.equal(qrBuilderArchivedCategoryIds(archived,[...roastMenu,{id:'new-in-source',category:roast}]).size,0);
+assert.deepEqual(qrBuilderRestoreSourceCategory(archived,roast).archived_source_categories,[]);
+assert.equal(qrBuilderDeleteCategory({doc:archived,base:roastMenu,source:src,destination:roast}).document,undefined);
+assert.deepEqual(qrBuilderOverlay(roastMenu,archived,'BC5'),qrBuilderOverlay(roastMenu,reclassified,'BC5'));
 
 // Exercise the existing production migration against an isolated local DB.
 // Draft saves must not update the native catalog or guest revision; manual
