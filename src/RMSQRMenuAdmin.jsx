@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Copy,
@@ -177,7 +177,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
   const [tableForm, setTableForm] = useState({ branch_id: 'BC1', from: 1, to: 10, prefix: '' })
   const [branchQrForm, setBranchQrForm] = useState({ branch_id: 'BC1' })
-  const [selectedMenuBranch, setSelectedMenuBranch] = useState('BC1')
+  const [selectedMenuBranch, setSelectedMenuBranch] = useState(null)
+  const branchMenuRequest = useRef(0)
   const [menuLanguage, setMenuLanguage] = useState(adminLanguage)
   const [menuSearch, setMenuSearch] = useState('')
   const [menuCategory, setMenuCategory] = useState('all')
@@ -526,11 +527,13 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   }
 
   async function loadBranchMenuForEditing(branchId) {
+    const request = ++branchMenuRequest.current
     setLoading(true)
     const [menuResult, configResult] = await Promise.all([
       supabase.rpc('qr_get_public_menu', { p_branch_code: branchId }),
       supabase.from('rms_qr_tables').select('qr_code_url').eq('branch_id', branchId).eq('table_number', BRANCH_MENU_CONFIG_TABLE).maybeSingle()
     ])
+    if (request !== branchMenuRequest.current) return
     if (menuResult.error) {
       setMsg(menuResult.error.message)
       setActiveBranchProducts([])
@@ -559,6 +562,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
   function manageBranchMenu(branchId) {
     setSelectedMenuBranch(branchId)
+    setActiveBranchProducts(null)
+    setSelectedBranchConfig({})
     setBranchQrForm({ branch_id: branchId })
     setTableForm(current => ({ ...current, branch_id: branchId }))
     setShowProductPicker(false)
@@ -997,7 +1002,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                       </div>
                     </div>
                     <div className="qr-branch-actions">
-                      <button type="button" className="qr-branch-manage" onClick={() => manageBranchMenu(branchId)}>{ui.manage}</button>
+                      <button type="button" className="qr-branch-manage" aria-expanded={selectedMenuBranch === branchId} onClick={() => manageBranchMenu(branchId)}>{ui.manage}</button>
                       <a href={qrUrl(branchId)} target="_blank" rel="noreferrer" title={ui.open}><ExternalLink size={16} /></a>
                       <button type="button" onClick={() => copyBranchUrl(branchId)} title={ui.copy}><Copy size={16} /></button>
                     </div>
@@ -1006,10 +1011,10 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
               </div>
             </div>
 
-{canManageTags && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch} />}
+{selectedMenuBranch && canManageTags && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch} />}
 
 
-{editingProduct && productDraft && (
+{selectedMenuBranch && editingProduct && productDraft && (
               <div className="qr-product-modal-backdrop" role="presentation" onMouseDown={() => { setEditingProduct(null); setProductDraft(null) }}>
                 <section className="qr-product-modal" role="dialog" aria-modal="true" aria-label={ui.editItem} onMouseDown={event => event.stopPropagation()}>
                   <header className="qr-product-modal-header">
@@ -1050,7 +1055,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
               </div>
             )}
 
-                        {showProductPicker && selectedMenuBranch !== APPROVED_MENU_BRANCH && (
+                        {selectedMenuBranch && showProductPicker && selectedMenuBranch !== APPROVED_MENU_BRANCH && (
               <div className="card span-2 qr-picker-card">
                 <div className="qr-admin-card-head compact">
                   <div>
@@ -1078,6 +1083,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
               </div>
             )}
 
+            {selectedMenuBranch && activeBranchProducts !== null && (
             <div className="card span-2 qr-catalogue-card">
               <div className="qr-admin-card-head">
                 <div>
@@ -1133,6 +1139,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                 {!filteredProducts.length && <div className="qr-empty-list">{ui.noItems}</div>}
               </div>
             </div>
+            )}
 
           </>
         )}
