@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cleanQrDisplaySchedule, qrBakuSlot, qrRuleShows, qrProductDisplay, qrOfferDisplay, qrDisplayFormRule, updateQrDisplaySchedule, qrIsScheduledNovelty, qrCategoryPlacement} from '../src/qrDisplaySchedule.mjs';
+import {cleanQrDisplaySchedule, qrBakuSlot, qrRuleShows, qrProductDisplay, qrOfferDisplay, qrDisplayFormRule, updateQrDisplaySchedule, qrIsScheduledNovelty, qrCategoryPlacement,qrOrderCategories,qrHasExplicitCategoryOrder} from '../src/qrDisplaySchedule.mjs';
 import {cleanQrBuilder,emptyQrBuilder} from '../src/qrMenuBuilder.mjs';
 import {isNewProduct} from '../src/qrMenuTags.mjs';
 const rule= (start,end,days=[0],priority=null) => ({priority,windows:[{days,start,end}]});
@@ -58,3 +58,36 @@ assert.deepEqual(cleanQrDisplaySchedule(JSON.parse('{"categories":{"__proto__":{
 assert.equal(updateQrDisplaySchedule(schedule,'categories','Breakfast',null).categories.Breakfast,undefined);
 assert.equal(updateQrDisplaySchedule(schedule,'categories','Breakfast',null).offer_items.opening.priority,4);
 console.log('QR display schedules: category promotion/demotion without hiding, normal order, legacy priority, midnight, validation and retained novelty/special visibility passed.');
+
+const ranked=cleanQrDisplaySchedule({...schedule,
+  category_order:['Lunch','Breakfast','Coffee','Desserts','Dinner','Deleted','Lunch'],
+  categories:{
+    Breakfast:{...breakfast,outside_position:3},
+    Lunch:rule('12:00','18:00'),
+  }
+});
+assert(qrHasExplicitCategoryOrder(ranked));
+assert(!qrHasExplicitCategoryOrder(schedule));
+assert.deepEqual(qrOrderCategories(base,schedule,{day:0,minute:780}),at(780));
+assert.deepEqual(qrOrderCategories(base,ranked,{day:0,minute:540}),['Breakfast','Coffee','Desserts','Dinner','Lunch']);
+assert.deepEqual(qrOrderCategories(base,ranked,{day:0,minute:720}),['Lunch','Breakfast','Coffee','Desserts','Dinner']);
+assert.deepEqual(qrOrderCategories(base,ranked,{day:0,minute:780}),['Lunch','Coffee','Breakfast','Desserts','Dinner']);
+assert.deepEqual(qrOrderCategories(base,ranked,{day:1,minute:600}),['Coffee','Desserts','Breakfast','Dinner','Lunch']);
+const collision=cleanQrDisplaySchedule({...ranked,categories:{...ranked.categories,Lunch:{...ranked.categories.Lunch,outside_position:3},Dinner:{...breakfast,outside_position:4}}});
+assert.deepEqual(qrOrderCategories(base,collision,{day:1,minute:600}),['Coffee','Desserts','Lunch','Dinner','Breakfast']);
+assert.deepEqual(qrOrderCategories(['Lunch','Breakfast'],collision,{day:1,minute:600}),['Breakfast','Lunch']);
+assert.deepEqual(qrOrderCategories([...base,'New'],ranked,{day:0,minute:720}),['Lunch','Breakfast','Coffee','Desserts','Dinner','New']);
+assert.equal(qrDisplayFormRule({...breakfast,outside_position:'0'},true).error!==undefined,true);
+assert.equal(qrDisplayFormRule({...breakfast,outside_position:'501'},true).error!==undefined,true);
+assert.equal(qrDisplayFormRule({...breakfast,outside_position:'12'},true).rule.outside_position,12);
+assert.equal(qrDisplayFormRule({...breakfast,outside_position:'12'}).rule.outside_position,undefined);
+assert.deepEqual(cleanQrBuilder({...emptyQrBuilder(),display_schedule:ranked}).display_schedule,ranked);
+assert.deepEqual(qrOrderCategories([],collision,{day:1,minute:600}),[]);
+for(let n=1;n<20;n++){
+  const ids=Array.from({length:n},(_,i)=>'category'+i);
+  for(let m=0;m<20;m++){
+    const config=cleanQrDisplaySchedule({category_order:ids.toReversed(),categories:Object.fromEntries(ids.map((id,i)=>[id,{...breakfast,outside_position:(i*i+m)%21+1}]))});
+    assert.deepEqual(qrOrderCategories(ids,config,{day:1,minute:720}).sort(),ids.toSorted());
+  }
+}
+console.log('Category ordering: persisted manual rank, exact position, overlap, weekdays, collision handling and legacy compatibility passed.');

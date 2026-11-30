@@ -1,61 +1,121 @@
-import React,{useId,useState} from 'react';
-import {MAX_QR_WINDOWS,qrDisplayFormRule,updateQrDisplaySchedule} from './qrDisplaySchedule.mjs';
+import React,{useState} from 'react';
+import {MAX_QR_WINDOWS,qrDisplayFormRule,updateQrDisplaySchedule,qrCategoryBaseOrder,cleanQrDisplaySchedule} from './qrDisplaySchedule.mjs';
 import './QRDisplayScheduleEditor.css';
 
 const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-const scopes={categories:'Категория',new:'Все новинки',new_items:'Отдельная новинка',special:'Все спецпредложения',offer_items:'Отдельное спецпредложение'};
-const blank=()=>({priority:'',windows:[]});
-const populated=(value)=>({priority:value?.priority??'',windows:(value?.windows||[]).map(w=>({...w,days:[...w.days]}))});
+const scopes={categories:'Категории',new:'Все новинки',new_items:'Отдельная новинка',special:'Все спецпредложения',offer_items:'Отдельное спецпредложение'};
+const populated=(value)=>({priority:value?.priority??'',outside_position:value?.outside_position??'',windows:(value?.windows||[]).map(w=>({...w,days:[...w.days]}))});
 const freshWindow=()=>({days:[],start:'',end:''});
 const currentRule=(schedule,scope,id)=>['new','special'].includes(scope)?schedule[scope]:schedule[scope]?.[id];
-export default function QRDisplayScheduleEditor({categories,newItems,offers,schedule,onSave,busy,focusCategory=''}){
-  const options={categories,new_items:newItems,offer_items:offers};
-  const [scope,setScope]=useState('categories');
-  const [chosen,setChosen]=useState(focusCategory);
-  const [draft,setDraft]=useState(null);
-  const [error,setError]=useState('');
-  const baseId=useId();
-  const list=options[scope];
-  const id=list?(list.some(([k])=>k===chosen)?chosen:list[0]?.[0]||''):'';
-  const stored=currentRule(schedule,scope,id);
-  const isCategory=scope==='categories';
-  const value=draft||populated(stored)||blank();
-  const pick=(next,key='')=>{setScope(next);setChosen(key);setDraft(null);setError('');};
-  const change=(next)=>{setDraft(next);setError('');};
-  const changeWindow=(index,patch)=>change({...value,windows:value.windows.map((w,j)=>j===index?{...w,...patch}:w)});
-  async function save(event){
-    event.preventDefault();
-    if (list&&!id) return;
-    const result=qrDisplayFormRule(isCategory?{...value,priority:''}:value);
-    if(result.error){setError(result.error);return;}
-    if(await onSave(updateQrDisplaySchedule(schedule,scope,id,result.rule))) setDraft(null);
+function IntervalFields({value,onChange,busy}){
+  function changeWindow(index,patch){
+    onChange({...value,windows:value.windows.map((w,j)=>j===index?{...w,...patch}:w)});
   }
-  return <form className="qb-form qr-display-schedule" aria-label="Расписание показа" onSubmit={save} noValidate>
-    <h4>Расписание показа</h4>
-    {isCategory
-      ? <p>Время Баку. В интервале категория поднимается в начало меню. Вне интервала она опускается ниже категорий без расписания, но её блюда остаются доступны. Без интервалов действует обычный порядок.</p>
-      : <p>Время Баку. В начале интервала позиции появляются, в указанное время окончания скрываются. Пустое расписание сохраняет обычный показ. Меньший приоритет ставит выше (0 — самый высокий); без номера действует обычный порядок.</p>}
-    <div className="qr-schedule-fields">
-      <label>Что настраиваем<select value={scope} disabled={busy} onChange={e=>pick(e.target.value)}>{Object.entries(scopes).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
-      {list&&<label>{scopes[scope]}<select value={id} disabled={busy||!list.length} onChange={e=>pick(scope,e.target.value)}>{!list.length&&<option value="">Нет позиций</option>}{list.map(([key,label])=><option key={key} value={key}>{label}{currentRule(schedule,scope,key)?.windows.length?(isCategory?' • поднимается по расписанию':' • по расписанию'):''}</option>)}</select></label>}
-      {!isCategory&&<label>Приоритет<input type="number" min="0" max="999" step="1" placeholder="Обычный порядок" disabled={busy||(list&&!id)} value={value.priority} onChange={e=>change({...value,priority:e.target.value})}/></label>}
-    </div>
+  return <>
     {value.windows.map((w,index)=><fieldset key={index} disabled={busy}>
       <legend>Интервал {index+1}</legend>
       <div className="qr-schedule-times">
         <label>С<input type="time" aria-label={'Начало '+(index+1)} value={w.start} onInput={e=>changeWindow(index,{start:e.target.value})}/></label>
         <label>До<input type="time" aria-label={'Окончание '+(index+1)} value={w.end} onInput={e=>changeWindow(index,{end:e.target.value})}/></label>
-        <button type="button" className="small" onClick={()=>change({...value,windows:value.windows.filter((_,i)=>i!==index)})}>Удалить интервал</button>
+        <button type="button" className="small" onClick={()=>onChange({...value,windows:value.windows.filter((_,i)=>i!==index)})}>Удалить интервал</button>
       </div>
-      <div className="qr-schedule-days" role="group" aria-label={'Дни недели, интервал '+(index+1)}>{weekdays.map((day,i)=><label key={day} htmlFor={baseId+'-'+index+'-'+i}><input id={baseId+'-'+index+'-'+i} type="checkbox" checked={w.days.includes(i)} onChange={e=>changeWindow(index,{days:e.target.checked?[...w.days,i]:w.days.filter(d=>d!==i)})}/>{day}</label>)}</div>
+      <div className="qr-schedule-days" role="group" aria-label={'Дни недели, интервал '+(index+1)}>{weekdays.map((day,i)=><label key={day}><input type="checkbox" checked={w.days.includes(i)} onChange={e=>changeWindow(index,{days:e.target.checked?[...w.days,i]:w.days.filter(d=>d!==i)})}/>{day}</label>)}</div>
     </fieldset>)}
-    {value.windows.length>0&&<p>Если «До» раньше «С», интервал продолжается после полуночи. Дни отмечают начало интервала.</p>}
+    <button type="button" className="small" disabled={busy||value.windows.length>=MAX_QR_WINDOWS} onClick={()=>onChange({...value,windows:[...value.windows,freshWindow()]})}>+ Интервал</button>
+  </>;
+}
+function CategorySchedule({categories,schedule,onSave,busy,focusCategory}){
+  const [edits,setEdits]=useState({});
+  const [order,setOrder]=useState(null);
+  const [open,setOpen]=useState(focusCategory);
+  const [error,setError]=useState('');
+  const labels=new Map(categories);
+  const ids=qrCategoryBaseOrder([...labels.keys()],order??schedule.category_order);
+  const dirty=Boolean(order||Object.keys(edits).length);
+  const change=(id,value)=>{setEdits({...edits,[id]:value});setError('');};
+  function move(index,delta){
+    const next=[...ids],target=index+delta;
+    if(target<0||target>=ids.length)return;
+    [next[index],next[target]]=[next[target],next[index]];
+    setOrder(next);
+  }
+  async function save(event){
+    event.preventDefault();
+    let next=schedule;
+    for(const id of ids){
+      if(!Object.hasOwn(edits,id))continue;
+      const result=qrDisplayFormRule({...edits[id],priority:''},true);
+      if(result.error){setOpen(id);setError(labels.get(id)+': '+result.error);return;}
+      next=updateQrDisplaySchedule(next,'categories',id,result.rule);
+    }
+    if(order)next=cleanQrDisplaySchedule({...next,category_order:order});
+    if(await onSave(next)){setError('');setEdits({});setOrder(null);}
+  }
+  return <form aria-label="Расписание показа" onSubmit={save} noValidate>
+    <p>Время Баку. Стрелки задают порядок показа. В свои часы категории поднимаются выше остальных. Вне расписания категория занимает указанный номер или уходит вниз, если номер не задан. Блюда не скрываются.</p>
+    <ol className="qr-schedule-list">
+      {ids.map((id,index)=>{
+        const name=labels.get(id),value=Object.hasOwn(edits,id)?edits[id]:populated(currentRule(schedule,'categories',id));
+        const summary=value.windows.length?value.windows.map(w=>[w.days.slice().sort().map(d=>weekdays[d]).join(', '),[w.start||'…',w.end||'…'].join('–')].filter(Boolean).join(' · ')).join('; '):'Без расписания';
+        return <li key={id} aria-label={name} className="qr-schedule-category">
+          <div className="qr-schedule-row">
+            <span className="qr-schedule-index" aria-label={'Позиция '+(index+1)}>{index+1}</span>
+            <div className="qr-schedule-move">
+              <button type="button" className="small" aria-label={'Поднять: '+name} disabled={busy||index===0} onClick={()=>move(index,-1)}>↑</button>
+              <button type="button" className="small" aria-label={'Опустить: '+name} disabled={busy||index===ids.length-1} onClick={()=>move(index,1)}>↓</button>
+            </div>
+            <button type="button" className="small qr-schedule-toggle" aria-expanded={open===id} disabled={busy} onClick={()=>setOpen(open===id?'':id)}>
+              <strong>{name}</strong><span>{summary}</span>
+            </button>
+            <label className="qr-schedule-outside">Вне расписания<input type="number" min="1" max="500" step="1" aria-label={'Позиция вне расписания: '+name} placeholder="Внизу" value={value.outside_position} disabled={busy||!value.windows.length} onChange={e=>change(id,{...value,outside_position:e.target.value})}/></label>
+          </div>
+          {open===id&&<div className="qr-schedule-detail"><IntervalFields value={value} busy={busy} onChange={next=>change(id,next)}/></div>}
+        </li>;
+      })}
+    </ol>
+    {!ids.length&&<p>В этом меню пока нет категорий.</p>}
     {error&&<p role="alert">{error}</p>}
     <div className="qr-schedule-times">
-      <button type="button" className="small" disabled={busy||(list&&!id)||value.windows.length>=MAX_QR_WINDOWS} onClick={()=>change({...value,windows:[...value.windows,freshWindow()]})}>+ Интервал</button>
+      <button type="submit" className="small primary" disabled={busy||!dirty}>Сохранить в черновик</button>
+      {dirty&&<button type="button" className="small" disabled={busy} onClick={()=>{setEdits({});setOrder(null);setError('');}}>Отмена</button>}
+    </div>
+    <p>«Все» не считается категорией при нумерации. Если два раздела претендуют на один номер, первым будет раздел выше в списке. Интервал с окончанием раньше начала продолжается после полуночи.</p>
+  </form>;
+}
+function ItemSchedule({scope,list,schedule,onSave,busy}){
+  const [chosen,setChosen]=useState('');
+  const [draft,setDraft]=useState(null);
+  const [error,setError]=useState('');
+  const id=list?(list.some(([k])=>k===chosen)?chosen:list[0]?.[0]||''):'';
+  const value=draft??populated(currentRule(schedule,scope,id));
+  const change=next=>{setDraft(next);setError('');};
+  async function save(event){
+    event.preventDefault();
+    if(list&&!id)return;
+    const result=qrDisplayFormRule(value);
+    if(result.error){setError(result.error);return;}
+    if(await onSave(updateQrDisplaySchedule(schedule,scope,id,result.rule)))setDraft(null);
+  }
+  return <form aria-label="Расписание показа" onSubmit={save} noValidate>
+    <p>Время Баку. Позиции показываются только в заданные интервалы. Без интервалов ограничений нет. Меньший номер приоритета ставит позицию выше.</p>
+    <div className="qr-schedule-fields">
+      {list&&<label>{scopes[scope]}<select value={id} disabled={busy||!list.length} onChange={e=>{setChosen(e.target.value);change(null);}}>{!list.length&&<option value="">Нет позиций</option>}{list.map(([key,label])=><option key={key} value={key}>{label}{currentRule(schedule,scope,key)?.windows.length?' • по расписанию':''}</option>)}</select></label>}
+      <label>Приоритет<input type="number" min="0" max="999" step="1" placeholder="Обычный порядок" disabled={busy||(list&&!id)} value={value.priority} onChange={e=>change({...value,priority:e.target.value})}/></label>
+    </div>
+    <IntervalFields value={value} busy={busy||(list&&!id)} onChange={change}/>
+    {error&&<p role="alert">{error}</p>}
+    <div className="qr-schedule-times">
       <button type="submit" className="small primary" disabled={busy||!draft||(list&&!id)}>Сохранить в черновик</button>
-      {isCategory&&value.windows.length>0&&<button type="button" className="small" disabled={busy} onClick={()=>change({priority:'',windows:[]})}>Сбросить расписание</button>}
-      {draft&&<button type="button" className="small" disabled={busy} onClick={()=>{setDraft(null);setError('');}}>Отмена</button>}
+      {draft&&<button type="button" className="small" disabled={busy} onClick={()=>change(null)}>Отмена</button>}
     </div>
   </form>;
+}
+export default function QRDisplayScheduleEditor({categories,newItems,offers,schedule,onSave,busy,focusCategory=''}){
+  const [scope,setScope]=useState('categories');
+  return <section className="qb-form qr-display-schedule" aria-label="Настройки расписания">
+    <h4>Расписание показа</h4>
+    <label>Что настраиваем<select value={scope} disabled={busy} onChange={e=>setScope(e.target.value)}>{Object.entries(scopes).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
+    <div hidden={scope!=='categories'}><CategorySchedule {...{categories,schedule,onSave,busy,focusCategory}}/></div>
+    {scope!=='categories'&&<ItemSchedule key={scope} {...{scope,schedule,onSave,busy}} list={{new_items:newItems,offer_items:offers}[scope]}/>}
+  </section>;
 }

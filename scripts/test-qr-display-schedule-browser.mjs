@@ -53,25 +53,33 @@ try{
  await categoryAdmin.getByRole('combobox').selectOption(breakfast);
  await categoryAdmin.getByRole('button',{name:'Время показа',exact:true}).click();
  const form=admin.getByRole('form',{name:'Расписание показа'});
- assert.equal(await form.getByLabel('Категория',{exact:true}).inputValue(),breakfast);
- await form.getByRole('button',{name:'+ Интервал',exact:true}).click();
+ const categoryRow=(id)=>form.getByRole('listitem').filter({has:form.getByRole('button',{name:new RegExp(id,'i')})});
+ const breakfastRow=categoryRow('завтрак');
+ const lunchRow=categoryRow('салаты');
+ assert(await form.getByRole('listitem').count()>5);
+ assert.equal(await breakfastRow.getByRole('button',{name:/Без расписания/}).getAttribute('aria-expanded'),'true');
+ await breakfastRow.getByRole('button',{name:'+ Интервал',exact:true}).click();
  await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
  await form.getByRole('alert').waitFor();
  assert.equal(draft.revision,0);
- await form.getByLabel('Начало 1').fill('09:00');
- await form.getByLabel('Окончание 1').fill('13:00');
- await form.getByRole('checkbox',{name:'Пн',exact:true}).check();
- assert.equal(await form.getByLabel('Приоритет').count(),0);
+ await breakfastRow.getByLabel('Начало 1').fill('09:00');
+ await breakfastRow.getByLabel('Окончание 1').fill('13:00');
+ await breakfastRow.getByRole('checkbox',{name:'Пн',exact:true}).check();
+ await breakfastRow.getByLabel(/Позиция вне расписания/).fill('3');
+ await lunchRow.getByRole('button',{name:/Без расписания/}).click();
+ await lunchRow.getByRole('button',{name:'+ Интервал',exact:true}).click();
+ await lunchRow.getByLabel('Начало 1').fill('12:00');
+ await lunchRow.getByLabel('Окончание 1').fill('17:00');
+ await lunchRow.getByRole('checkbox',{name:'Пн',exact:true}).check();
+ for(let i=0;i<60&&await lunchRow.getByRole('button',{name:/Поднять:/}).isEnabled();i++){
+   await lunchRow.getByRole('button',{name:/Поднять:/}).click();
+ }
+ await lunchRow.getByRole('button',{name:/Опустить:/}).click();
+ await lunchRow.getByRole('button',{name:/Поднять:/}).click();
  await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
  await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
- assert.deepEqual(draft.document.display_schedule.categories[breakfast],{priority:null,windows:[{days:[0],start:'09:00',end:'13:00'}]});
- await form.getByLabel('Категория',{exact:true}).selectOption(lunch);
- await form.getByRole('button',{name:'+ Интервал',exact:true}).click();
- await form.getByLabel('Начало 1').fill('13:00');
- await form.getByLabel('Окончание 1').fill('17:00');
- await form.getByRole('checkbox',{name:'Пн',exact:true}).check();
- await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
- await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
+ assert.deepEqual(draft.document.display_schedule.categories[breakfast],{priority:null,windows:[{days:[0],start:'09:00',end:'13:00'}],outside_position:3});
+ assert.equal(draft.document.display_schedule.category_order[0],lunch);
  assert.equal(live,null);
  const guest=await context.newPage();
  guest.on('pageerror',e=>issues.push(e.message));
@@ -84,44 +92,35 @@ try{
  await admin.getByText('Меню BC5 опубликовано.').waitFor();
  await admin.reload();
  await admin.getByRole('button',{name:'Расписание показа',exact:true}).click();
- await form.getByLabel('Категория',{exact:true}).selectOption(breakfast);
- assert.equal(await form.getByLabel('Начало 1').inputValue(),'09:00');
+ assert.equal(await breakfastRow.getByLabel(/Позиция вне расписания/).inputValue(),'3');
  await guest.reload();
  await cards.first().waitFor();
  assert.equal(await cards.count(),items.length);
- assert((await tabs.allTextContents()).some(x=>/завтрак/i.test(x)));
- assert.doesNotMatch(await tabs.first().textContent(),/завтрак|салаты/i);
+ assert.match(await tabs.nth(2).textContent(),/завтрак/i); // before window
  await guest.clock.fastForward(90_000);
- await cards.nth(items.length-1).waitFor();
  assert.equal(await cards.count(),items.length);
  assert.match(await tabs.first().textContent(),/завтрак/i);
  const firstTitle=async()=>(await cards.first().locator('h3').textContent()).trim().toLocaleLowerCase('ru');
  const menuNames=category=>items.filter(p=>p.category===category).map(p=>(p.snapshotCopy?.ru?.name||p.name).trim().toLocaleLowerCase('ru'));
- assert(menuNames(breakfast).includes(await firstTitle())); // All also promotes dish group
+ assert(menuNames(breakfast).includes(await firstTitle()));
  await tabs.first().click();
  assert.equal(await cards.count(),nBreakfast);
  await cards.first().locator('button.food-photo').click();
  await guest.locator('.modal-close').waitFor();
- await guest.clock.fastForward(190*60*1000);
- assert.equal(await cards.count(),nBreakfast); // still visible after the legacy breakfast ordering window
- await guest.clock.fastForward(50*60*1000);
+ await guest.clock.fastForward(181*60*1000);
+ assert.match(await tabs.first().textContent(),/салаты/i);  // overlapping windows follow the manual order
+ assert.match(await tabs.nth(1).textContent(),/завтрак/i);
+ await guest.clock.fastForward(59*60*1000);
  assert.equal(await cards.count(),nBreakfast);
- assert.equal(await guest.locator('.modal-close').count(),1); // selected category and dish stay valid
+ assert.equal(await guest.locator('.modal-close').count(),1);
+ assert.match(await tabs.nth(2).textContent(),/завтрак/i);  // exact #3 after 13:00
  assert.match(await tabs.first().textContent(),/салаты/i);
- assert.match(await tabs.last().textContent(),/завтрак/i);
  await guest.locator('.modal-close').click();
  await guest.locator('.modal-close').waitFor({state:'detached'});
  await guest.getByRole('button',{name:'Категории',exact:true}).click();
  await guest.getByRole('dialog',{name:'Категории',exact:true}).getByRole('button',{name:'Все',exact:true}).click();
  assert.equal(await cards.count(),items.length);
  assert(menuNames(lunch).includes(await firstTitle()));
- await tabs.first().click();
- assert.equal(await cards.count(),nLunch);
- await form.getByRole('button',{name:'Сбросить расписание'}).click();
- await form.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
- await admin.getByText('Черновик сохранён.',{exact:true}).waitFor();
- assert.equal(draft.document.display_schedule.categories[breakfast],undefined);
- assert(live.document.display_schedule.categories[breakfast]);
  assert.deepEqual(issues,[]);
- console.log('PASS real QR admin & guest, BC5 mobile: category shortcut, draft validation, publish/reload, no draft leak, automatic breakfast/lunch reordering at 09:00/13:00; category and open dish stay available; reset, no browser errors.');
+ console.log('QR builder and guest: list, arrows, validation, draft/publish, persist, overlap, exact position, active modal passed.');
 }finally{await browser.close();await server.close();}

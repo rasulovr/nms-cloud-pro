@@ -21,7 +21,7 @@ import "./ApprovedQRMenuDesign.css";
 import {projectBC5,adjustBowl,bowlLine,bowlOptions} from "./bc5MenuProjection.mjs";
 import "./bc5Bowl.css";
 import { isNewProduct, tagsForProduct } from "./qrMenuTags.mjs";
-import {cleanQrDisplaySchedule,qrBakuSlot,qrIsScheduledNovelty,qrOfferDisplay,qrProductDisplay,qrCategoryPlacement} from "./qrDisplaySchedule.mjs";
+import {cleanQrDisplaySchedule,qrBakuSlot,qrIsScheduledNovelty,qrOfferDisplay,qrProductDisplay,qrOrderCategories,qrHasExplicitCategoryOrder} from "./qrDisplaySchedule.mjs";
 import { qrMenuDisplayLocale, qrMenuTitle } from "./qrMenuTitle.mjs";
 import { qrBuilderOverlay, qrBuilderLocalize, qrBuilderOffer,qrWinterFeatured, qrBuilderText, qrBuilderApplyOrder } from "./qrMenuBuilder.mjs";
 import QRPaperTag from "./QRPaperTag";
@@ -679,8 +679,7 @@ export default function QRMenu() {
     const present = [...new Set(scheduledProducts.filter((p) => p.branches.includes(branch)).map((p) => p.category))];
     const baseline = cartOnly ? present : present.sort((a,b)=>contextualRank(a,contextualCategoryOrder)-contextualRank(b,contextualCategoryOrder));
     const grouped = cartOnly ? baseline : [...baseline.filter(name=>!isExtraCategory({category:name})),...baseline.filter(name=>isExtraCategory({category:name}))];
-    grouped.sort((a,b)=>qrCategoryPlacement(displaySchedule,a,scheduleSlot)-qrCategoryPlacement(displaySchedule,b,scheduleSlot));
-    return ["Все",...grouped];
+    return ["Все",...qrOrderCategories(grouped,displaySchedule,scheduleSlot)];
   }, [scheduledProducts,branch,contextualCategoryOrder,cartOnly,displaySchedule,scheduleSlot]);
   const activeCategory=categories.includes(category)?category:"Все";
   useEffect(()=>{if(!loading&&category!==activeCategory)setCategory(activeCategory);},[loading,category,activeCategory]);
@@ -713,12 +712,18 @@ export default function QRMenu() {
     }
     return aProductRank - bProductRank;
   }), builderLive);
+    const categoryRank=qrHasExplicitCategoryOrder(displaySchedule)?new Map(categories.slice(1).map((id,i)=>[id,i])):null;
     return ordered.sort((a,b)=>{
       const av=productDisplay.get(a.id),bv=productDisplay.get(b.id);
-      if(activeCategory==="Все"&&av.categoryPlacement!==bv.categoryPlacement)return av.categoryPlacement-bv.categoryPlacement;
+      if(activeCategory==="Все"){
+        if(categoryRank){
+          const diff=(categoryRank.get(a.category)??Infinity)-(categoryRank.get(b.category)??Infinity);
+          if(diff) return diff;
+        } else if(av.categoryPlacement!==bv.categoryPlacement) return av.categoryPlacement-bv.categoryPlacement;
+      }
       return av.itemPriority===bv.itemPriority?0:av.itemPriority-bv.itemPriority;
     });
-  }, [localizedProducts, branch, activeCategory, mealMoment, contextualCategoryOrder,builderLive,productDisplay]);
+  }, [localizedProducts, branch, activeCategory, mealMoment, contextualCategoryOrder,builderLive,productDisplay,displaySchedule,categories]);
   const cartTotal = cartOnly ? cart.reduce((sum, item) => sum + item.unitCents * item.qty, 0) / 100 : cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const coffeeLayers = qrCoffeePhotoLayersFor(branch,selectedProduct);
   const photoLayers = coffeeLayers?.source || qrTruffleLayersFor(branch,selectedProduct);

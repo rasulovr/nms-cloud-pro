@@ -6,3 +6,19 @@
 .qr-display-schedule .qr-schedule-days label{display:inline-flex;align-items:center;gap:.2rem;min-height:2rem}
 .qr-display-schedule .qr-schedule-days input{inline-size:1rem}
 .qr-display-schedule [role=alert]{font-weight:600}
+.qr-display-schedule form{display:grid;gap:.75rem}
+.qr-display-schedule .qr-schedule-list{display:grid;gap:.4rem;list-style:none;padding:0;margin:0}
+.qr-display-schedule .qr-schedule-category{min-width:0;border:1px solid var(--border,#9197a466);border-radius:.75rem;padding:.5rem}
+.qr-display-schedule .qr-schedule-row{display:grid;grid-template-columns:2ch auto minmax(0,1fr) 8.5rem;align-items:center;gap:.55rem}
+.qr-display-schedule .qr-schedule-index{text-align:center;font-variant-numeric:tabular-nums}
+.qr-display-schedule .qr-schedule-move{display:flex;gap:.25rem}
+.qr-display-schedule .qr-schedule-move button{padding:.4rem;min-width:2rem}
+.qr-display-schedule .qr-schedule-toggle{display:grid;text-align:start;gap:.2rem;min-width:0;justify-content:stretch;white-space:normal;overflow-wrap:anywhere}
+.qr-display-schedule .qr-schedule-toggle span,.qr-display-schedule .qr-schedule-outside{font-size:.82rem}
+.qr-display-schedule .qr-schedule-outside input{max-width:100%;min-width:0}
+.qr-display-schedule .qr-schedule-detail{display:grid;gap:.5rem;margin-top:.55rem}
+.qr-display-schedule .qr-schedule-detail>button{justify-self:start}
+@media(max-width:480px){
+  .qr-display-schedule .qr-schedule-row{grid-template-columns:2ch auto minmax(0,1fr)}
+  .qr-display-schedule .qr-schedule-outside{grid-column:2/-1;display:grid;grid-template-columns:1fr 6rem;align-items:center;gap:.4rem}
+}
