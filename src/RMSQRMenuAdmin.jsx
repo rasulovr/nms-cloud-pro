@@ -38,9 +38,9 @@ const EXTRA_MENU_TEXT = {
   en:['New QR menu','Rename','Menu name','Save','Cancel','Could not load additional menus.','Could not save this menu.','Retry']
 }
 const EXTRA_ARCHIVE_TEXT = {
-  ru: {remove:'Удалить меню',confirm:'Удалить',restore:'Восстановить',archived:'Архив',until:'Удалится',hint:'Меню сразу станет недоступно по QR-коду. Его можно восстановить в течение 30 дней, затем оно удалится автоматически.',error:'Не удалось изменить статус меню. Обнови список и попробуй снова.'},
-  az: {remove:'Menyunu sil',confirm:'Sil',restore:'Bərpa et',archived:'Arxiv',until:'Silinəcək',hint:'Menyu dərhal QR kodla əlçatmaz olacaq. 30 gün ərzində bərpa edilə bilər, sonra avtomatik silinəcək.',error:'Menyu statusu dəyişdirilmədi. Siyahını yeniləyib yenidən yoxla.'},
-  en: {remove:'Delete menu',confirm:'Delete',restore:'Restore',archived:'Archived',until:'Deletes on',hint:'The QR link stops working immediately. You can restore the menu for 30 days before it is automatically deleted.',error:'Could not update menu status. Refresh the list and retry.'}
+  ru: {remove:'Удалить меню',permanent:'Удалить навсегда',permanentHint:'Меню и его позиции будут удалены без возможности восстановления.',confirm:'Удалить',restore:'Восстановить',archived:'Архив',until:'Удалится',hint:'Меню сразу станет недоступно по QR-коду. Его можно восстановить в течение 30 дней, затем оно удалится автоматически.',error:'Не удалось изменить статус меню. Обнови список и попробуй снова.'},
+  az: {remove:'Menyunu sil',permanent:'Birdəfəlik sil',permanentHint:'Menyu və mövqeləri silinəcək. Bərpa mümkün olmayacaq.',confirm:'Sil',restore:'Bərpa et',archived:'Arxiv',until:'Silinəcək',hint:'Menyu dərhal QR kodla əlçatmaz olacaq. 30 gün ərzində bərpa edilə bilər, sonra avtomatik silinəcək.',error:'Menyu statusu dəyişdirilmədi. Siyahını yeniləyib yenidən yoxla.'},
+  en: {remove:'Delete menu',permanent:'Delete permanently',permanentHint:'The menu and its items will be deleted and cannot be restored.',confirm:'Delete',restore:'Restore',archived:'Archived',until:'Deletes on',hint:'The QR link stops working immediately. You can restore the menu for 30 days before it is automatically deleted.',error:'Could not update menu status. Refresh the list and retry.'}
 }
 const archiveDate = (date,lang) => new Intl.DateTimeFormat(lang==='az'?'az-AZ':lang==='en'?'en-GB':'ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Baku'}).format(new Date(date))
 function ExtraDialog({title,onCancel,busy,children}){
@@ -55,9 +55,9 @@ function ExtraDialog({title,onCancel,busy,children}){
   </dialog>
 }
 const STARTER_MENU_TEXT = {
-  ru: {title:'Стартовое меню',hint:'Шаблон на основе BC5',summary:'6 категорий · 14 позиций',details:'Завтраки, закуски, горячие блюда, десерты, кофе и лимонады',copy:'Новое меню создаётся из стартового шаблона. Действующие меню филиалов остаются отдельными.'},
-  az: {title:'Başlanğıc menyu',hint:'BC5 əsasında şablon',summary:'6 kateqoriya · 14 mövqe',details:'Səhər yeməkləri, qəlyanaltılar, isti yeməklər, desertlər, qəhvə və limonadlar',copy:'Yeni menyu şablon əsasında yaradılır. Filialların mövcud menyuları ayrıca qalır.'},
-  en: {title:'Starter menu',hint:'Template based on BC5',summary:'6 categories · 14 items',details:'Breakfast, starters, mains, desserts, coffee and lemonades',copy:'New menus start from the template. Existing branch menus remain independent.'}
+  ru: {title:'Стартовое меню',summary:'4 категории · 8 позиций',details:'Завтраки, горячие блюда, десерты и напитки',copy:'Новое меню создаётся из стартового шаблона. Действующие меню филиалов остаются отдельными.'},
+  az: {title:'Başlanğıc menyu',summary:'4 kateqoriya · 8 mövqe',details:'Səhər yeməkləri, isti yeməklər, desertlər və içkilər',copy:'Yeni menyu şablon əsasında yaradılır. Filialların mövcud menyuları ayrıca qalır.'},
+  en: {title:'Starter menu',summary:'4 categories · 8 items',details:'Breakfast, mains, desserts and drinks',copy:'New menus start from the template. Existing branch menus remain independent.'}
 }
 const extraMenuUrl = id => appOrigin()+'/?qr=menu&extra_menu='+encodeURIComponent(id)
 
@@ -197,6 +197,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   const [archiveError,setArchiveError]=useState('')
   const [archiveClock,setArchiveClock]=useState(()=>Date.now())
   const [extraSelected,setExtraSelected]=useState(null)
+  const [newPreviewId,setNewPreviewId]=useState(null)
   const [extraForm,setExtraForm]=useState(null)
   const [extraBusy,setExtraBusy]=useState(false)
   const [extraError,setExtraError]=useState('')
@@ -232,6 +233,16 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       setArchiveIntent(null)
     }catch{setArchiveError(archiveUi.error)}finally{setExtraBusy(false)}
   }
+  async function deleteArchivedExtra(row){
+    if(!canManageTags||extraBusy||!row?.purge_at)return
+    setExtraBusy(true);setArchiveError('')
+    try{
+      const {data,error}=await supabase.rpc('rms_extra_qr_delete_archived',{p_branch:row.id})
+      if(error||data!==row.id)throw error||new Error('Menu not deleted')
+      setExtraRows(rows=>rows.filter(r=>r.id!==row.id));setArchiveIntent(null)
+      if(extraSelected===row.id)setExtraSelected(null)
+    }catch{setArchiveError(archiveUi.error)}finally{setExtraBusy(false)}
+  }
   function editExtra(row=null){
     setExtraError('');setArchiveError('');setExtraForm({id:row?.id??null,name:row?.name??''})
   }
@@ -252,10 +263,10 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       }else{
         const {data:id,error}=extraForm.id
           ?await supabase.rpc('rms_extra_qr_name',{p_branch:extraForm.id,p_name:name})
-          :await supabase.rpc('rms_extra_qr_create_from_bc5',{p_name:name})
+          :await supabase.rpc('rms_extra_qr_create_from_starter',{p_name:name})
         if(error||!id)throw error||new Error('Missing menu id')
-        setExtraRows(rows=>extraForm.id?rows.map(row=>row.id===id?{...row,name}:row):[...rows.filter(row=>row.id!==id),{id,name,item_count:14,live:false}])
-        if(!extraForm.id){setSelectedMenuBranch(null);setExtraSelected(id)}
+        setExtraRows(rows=>extraForm.id?rows.map(row=>row.id===id?{...row,name}:row):[...rows.filter(row=>row.id!==id),{id,name,item_count:8,live:false}])
+        if(!extraForm.id){setNewPreviewId(id);setSelectedMenuBranch(null);setExtraSelected(id)}
       }
       setExtraForm(null)
     }catch{setExtraError(saveExtraError)}finally{setExtraBusy(false)}
@@ -1098,11 +1109,11 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                   {extraError&&<p role="alert">{extraError}</p>}
                 </form>
               </ExtraDialog>}
-              {canManageTags&&archiveIntent&&<ExtraDialog title={archiveUi.remove+' «'+archiveIntent.name+'»?'} onCancel={()=>setArchiveIntent(null)} busy={extraBusy}>
-                <p>{archiveUi.hint}</p>
+              {canManageTags&&archiveIntent&&<ExtraDialog title={(archiveIntent.purge_at?archiveUi.permanent:archiveUi.remove)+' «'+archiveIntent.name+'»?'} onCancel={()=>setArchiveIntent(null)} busy={extraBusy}>
+                <p>{archiveIntent.purge_at?archiveUi.permanentHint:archiveUi.hint}</p>
                 <div className="qr-extra-controls qr-extra-confirm">
                   <button type="button" autoFocus disabled={extraBusy} onClick={()=>setArchiveIntent(null)}>{cancelMenu}</button>
-                  <button type="button" className="qr-extra-danger" disabled={extraBusy} onClick={()=>setExtraArchived(archiveIntent,true)}>{archiveUi.confirm}</button>
+                  <button type="button" className="qr-extra-danger" disabled={extraBusy} onClick={()=>archiveIntent.purge_at?deleteArchivedExtra(archiveIntent):setExtraArchived(archiveIntent,true)}>{archiveIntent.purge_at?archiveUi.permanent:archiveUi.confirm}</button>
                 </div>
                 {archiveError&&<p role="alert">{archiveError}</p>}
               </ExtraDialog>}
@@ -1111,7 +1122,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
               <div className="qr-branch-grid">
                 {canManageTags&&<article className="qr-branch-card qr-starter-card" aria-label={starterUi.title}>
                   <div className="qr-branch-card-top"><div className="qr-branch-code"><LayoutTemplate size={16}/><b>{starterUi.title}</b></div></div>
-                  <div className="qr-starter-layout"><div><h4>{starterUi.hint}</h4><p>{starterUi.summary}</p></div>
+                  <div className="qr-starter-layout"><div><p>{starterUi.summary}</p></div>
                     <button type="button" className="qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={22} aria-hidden="true"/></button>
                   </div>
                   <small>{starterUi.details}</small>
@@ -1141,18 +1152,20 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                 {canManageTags&&visibleExtraRows.map(row=><article className={`qr-branch-card qr-extra-card ${row.purge_at?'qr-extra-archived':extraSelected===row.id?'selected':''}`} key={row.id}>
                   <div className="qr-branch-card-top"><div className="qr-branch-code"><QrCode size={16}/><b title={row.name}>{row.name}</b></div>{row.purge_at&&<span className="qr-status-chip archive">{archiveUi.archived}</span>}</div>
                   <div className="qr-branch-card-main"><p>{row.purge_at?archiveUi.until+' '+archiveDate(row.purge_at,adminLanguage):row.item_count+' '+ui.items}</p></div>
-                  {row.purge_at?<div className="qr-branch-actions"><button type="button" className="qr-extra-restore" disabled={extraBusy} onClick={()=>setExtraArchived(row,false)}><ArchiveRestore size={16} aria-hidden="true"/>{archiveUi.restore}</button></div>:
+                  {row.purge_at?<div className="qr-branch-actions"><button type="button" className="qr-extra-restore" disabled={extraBusy} onClick={()=>setExtraArchived(row,false)}><ArchiveRestore size={16} aria-hidden="true"/>{archiveUi.restore}</button>
+                    <button type="button" className="qr-extra-delete" disabled={extraBusy} title={archiveUi.permanent} aria-label={archiveUi.permanent+': '+row.name} onClick={()=>{setArchiveError('');setArchiveIntent(row)}}><Trash2 size={23} aria-hidden="true"/></button>
+                  </div>:
                   <div className="qr-branch-actions">
-                    <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
+                    <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setNewPreviewId(null);setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
                     <button type="button" disabled={extraBusy} onClick={()=>editExtra(row)} title={renameMenu} aria-label={renameMenu+': '+row.name}><Pencil size={16}/></button>
                     <a href={extraMenuUrl(row.id)} target="_blank" rel="noreferrer" title={ui.open} aria-label={ui.open+': '+row.name}><ExternalLink size={16}/></a>
-                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={22} aria-hidden="true"/><span>{archiveUi.confirm}</span></button>
+                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={23} aria-hidden="true"/></button>
                   </div>}
                 </article>)}
               </div>
             </div>
 
-{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} extraMenu={{...activeExtra,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
+{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} extraMenu={{...activeExtra,previewFirst:newPreviewId===activeExtra.id,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
   selectedBranch:{id:activeExtra.id,code:activeExtra.id,name:activeExtra.name},tables:[],getUrl:()=>extraMenuUrl(activeExtra.id),lang:adminLanguage
 }}/>}
 {selectedMenuBranch && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch}

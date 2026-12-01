@@ -17,6 +17,7 @@ import {qrPositionEffectiveImage,qrPositionPhotoEdit} from './qrPositionPhoto.mj
 import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory,qrBuilderArchivedCategoryIds,qrBuilderRestoreSourceCategory} from './qrMenuCategoryDeletion.mjs';
 import {productFactsKey,productFactsForm,parseProductFacts,qrProductFacts} from './qrProductFacts.mjs';
 
+const ExtraGuestPreview=React.lazy(()=>import('./QRMenu').then(m=>({default:m.ExtraPublishedQR})));
 const locales=qrBuilderLanguages;
 const workspaceSections=[
   {id:'items',label:'Позиции',icon:ListChecks},
@@ -92,7 +93,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
   const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
   const [loadingMenu,setLoadingMenu]=useState(true),[loadAttempt,setLoadAttempt]=useState(0);
   const [scheduleCategory,setScheduleCategory]=useState('');
-  const [tab,setTab]=useState('items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
+  const [tab,setTab]=useState(()=>extraMenu?.previewFirst?'preview':'items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
   const [editId,setEditId]=useState(''),[edit,setEdit]=useState(blank);
   const editorForm=useRef(null);
@@ -279,7 +280,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {workspaceSections.filter(x=>(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+        {(extraMenu?[{id:'preview',label:'Предпросмотр',icon:Image},...workspaceSections]:workspaceSections).filter(x=>(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
           disabled={busy||Boolean(reorder)&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');setTab(id);}}>
           <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}
@@ -289,6 +290,9 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
         <div role={!loaded&&status?'alert':'status'} className="qb-status" data-has-message={Boolean(status)}>{status}</div>
         {loadingMenu&&<RmsLoading label="Загрузка меню…"/>}
         {extraMenu&&!loaded&&!loadingMenu&&<button type="button" className="small" onClick={()=>setLoadAttempt(n=>n+1)}>Повторить загрузку</button>}
+    {loaded&&tab==='preview'&&extraMenu&&<React.Suspense fallback={<RmsLoading label="Загрузка предпросмотра…"/>}>
+      <ExtraGuestPreview id={branch} draft={{branch_name:extraMenu.name,document:doc}}/>
+    </React.Suspense>}
     {tab==='qr-code'&&printPanel}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}

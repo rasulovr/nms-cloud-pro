@@ -1107,9 +1107,9 @@
 .qr-starter-layout h4 { margin:0 0 4px; font-size:14px; color:var(--qr-ink); }
 .qr-starter-layout p, .qr-starter-card small { margin:0; font-size:11px; line-height:1.45; color:var(--qr-muted); }
 .qr-branch-actions { flex-wrap:wrap; }
-.qr-extra-card .qr-branch-actions .qr-extra-delete {
-  width:auto; height:36px; flex: 0 0 auto; gap:5px; padding:0 9px;
-  border-color:#f0ccd1; background:#fff4f5; color:#9b2536; font-size:11px; font-weight:700;
-}
-.qr-extra-card .qr-extra-delete:hover:not(:disabled) { background:#ffe5e8; color:#842030; }
+/* Use the standard card action footprint, with a larger and clearer glyph. */
+.qr-extra-card .qr-branch-actions .qr-extra-delete { color:#a32b3e; }
+.qr-extra-card .qr-extra-delete svg { flex:none; stroke-width:2; }
+.qr-extra-card .qr-extra-delete:hover:not(:disabled) { background:#fff0f2; border-color:#edbcc4; }
+.qr-extra-dialog .qr-extra-confirm .qr-extra-danger { height:auto; min-height:44px; padding-block:4px; }
 .qr-branch-card-main > div { min-width:0; overflow-wrap:anywhere; }

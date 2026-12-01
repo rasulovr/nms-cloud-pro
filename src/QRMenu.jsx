@@ -28,15 +28,17 @@ import { qrBuilderOverlay, qrBuilderLocalize, qrBuilderOffer,qrWinterFeatured, q
 import QRPaperTag from "./QRPaperTag";
 import BC1SpecialOffer from "./BC1SpecialOffer";
 import { startBakuWeather, currentWeatherPresentation } from "./bc1Weather";
-import { Utensils, ShoppingBag, ReceiptText, BadgePercent, Info, Settings, List, X } from "lucide-react";
+import { List, X } from "lucide-react";
+import { qrGuestIcons } from "./qrGuestIcons.mjs";
 import "./BC1MenuPreview.css";
+import "./ExtraPublishedQR.css";
+export {ExtraPublishedQR};
 import { projectBC4, localizeBC4, selectedBC4, changeBC4Cart } from "./bc4MenuProjection.mjs";
 const bc4CopyOnly = {
   ru:{choose:"Выберите вариант",pending:"Цена не подтверждена",addon:"Бесплатная добавка",addonNeedsItem:"Сначала добавьте блюдо или напиток",cart:"Корзина для расчёта суммы. Заказ не отправляется. Сервисный сбор (10%) не включён."},
   az:{choose:"Variant seçin",pending:"Qiymət təsdiqlənməyib",addon:"Pulsuz əlavə",addonNeedsItem:"Əvvəlcə yemək və ya içki əlavə edin",cart:"Səbət yalnız məbləği hesablamaq üçündür. Sifariş göndərilmir. Xidmət haqqı (10%) daxil deyil."},
   en:{choose:"Choose an option",pending:"Price not confirmed",addon:"Free add-on",addonNeedsItem:"Add a dish or drink first",cart:"Use the cart to calculate your total. Orders are not sent. Service charge (10%) is not included."},
 };
-const bc1NavIcons = { menu: Utensils, cart: ShoppingBag, bill: ReceiptText, loyalty: BadgePercent, info: Info, settings: Settings };
 const categoryOrder = {
   breakfast: ["ЗАВТРАК", "КОФЕ", "САЛАТЫ", "ЧАЙ", "ХОЛОДНЫЙ КОФЕ", "ДЕСЕРТЫ", "ЗАКУСКИ", "ГОРЯЧИЕ БЛЮДА", "СУПЫ", "ПИЦЦА", "ЛИМОНАДЫ", "ХОЛОДНЫЕ НАПИТКИ", "Новинки", "EKSTRA KITCHEN", "EKSTRA BAR"],
   lunch: ["САЛАТЫ", "БУРГЕРЫ", "СЭНДВИЧИ", "ЗАКУСКИ", "ГОРЯЧИЕ БЛЮДА", "ЛИМОНАДЫ", "ХОЛОДНЫЕ НАПИТКИ", "ПИЦЦА", "СУПЫ", "ЗАВТРАК", "ДЕСЕРТЫ", "КОФЕ", "ХОЛОДНЫЙ КОФЕ", "ЧАЙ", "Новинки", "EKSTRA KITCHEN", "EKSTRA BAR"],
@@ -1154,7 +1156,7 @@ function StandardQRMenu() {
     className={screen === id ? "active" : ""}
     aria-current={screen === id ? "page" : undefined}
     onClick={() => approvedMenuDesign || branch === "BC1" ? navigateBc1(id) : setScreen(id)}
-  >{fixedGuestNavigation && React.createElement(bc1NavIcons[id], { size: 20, "aria-hidden": true })}{label}</button>)}
+  >{fixedGuestNavigation && React.createElement(qrGuestIcons[id], { size: 20, "aria-hidden": true })}{label}</button>)}
       </nav>;
   return <main data-bc5-menu={branch === "BC5" ? "true" : undefined} data-approved-qr-design={approvedMenuDesign ? "true" : undefined} data-bc1-browse={fixedGuestNavigation ? screen : undefined} data-motion-phase={branch === "BC1" ? dayPhase : undefined} className={`app-shell theme-${visualThemePhase} weather-theme-${atmosphere} menu-view-${menuView} menu-background-${backgroundTheme}`}>
       <header className={`hero qr-premium-hero${approvedMenuDesign || branch === "BC1" ? " qr-header-graphite-glass" : ""}${winterHeader ? " qr-bc5-winter" : ""}${featuredWinter ? " qr-bc5-winter-featured" : ""}`}>

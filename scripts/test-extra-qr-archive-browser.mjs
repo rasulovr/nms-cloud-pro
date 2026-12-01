@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
-import {starterDocument} from './generate-bc5-qr-starter.mjs';
+import {starterDocument} from './generate-qr-starter.mjs';
 process.env.VITE_SUPABASE_URL='https://qr-archive-fixture.supabase.co';
 process.env.VITE_SUPABASE_ANON_KEY='anonymous-test-key';
 const html=`<meta charset="utf-8"><meta name="viewport" content="width=device-width"><div id="root"></div><script type="module">
 import React from '/node_modules/.vite/deps/react.js';
 import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
 import Admin from '/src/RMSQRMenuAdmin.jsx';
-ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Admin,{lang:'ru'}));</script>`;
+import QRMenu from '/src/QRMenu.jsx';
+const isGuest=location.pathname==='/fixture-menu';
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(isGuest?QRMenu:Admin,{lang:'ru'}));</script>`;
 const server=await createServer({appType:'custom',server:{host:'127.0.0.1',port:0,hmr:false},optimizeDeps:{include:['react','react-dom/client']},plugins:[{name:'qr-archive-test',configureServer(vite){
-  vite.middlewares.use(async(req,res,next)=>{if(req.url!='/fixture-admin')return next();res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await vite.transformIndexHtml(req.url,html));});
+  vite.middlewares.use(async(req,res,next)=>{if(!['/fixture-admin','/fixture-menu'].includes(req.url.split('?')[0]))return next();res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await vite.transformIndexHtml(req.url,html));});
 }}]});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const id='71f5519f-22bb-4503-a9ec-18ac88132211';
-let menu=null,readFail=false,archiveRequests=0,branchTitle=null;
+let menu=null,readFail=false,archiveRequests=0,branchTitle=null,permanentCalls=0;
 try {
   await server.listen();
   const url='http://127.0.0.1:'+server.httpServer.address().port;
@@ -25,11 +27,11 @@ try {
     let json=[],status=200;
     if(endpoint==='rms_security_is_protected_admin')json=true;
     if(endpoint==='rms_extra_qr_list_v2')json=menu?[menu]:[];
-    if(endpoint==='rms_extra_qr_create_from_bc5'){
+    if(endpoint==='rms_extra_qr_create_from_starter'){
       const body=route.request().postDataJSON();
       assert.equal(body.p_name,'Тестовое меню');
       assert.equal(menu,null);
-      menu={id,name:body.p_name,item_count:14,live:false,purge_at:null};json=id;
+      menu={id,name:body.p_name,item_count:8,live:false,purge_at:null};json=id;
     }
     if(endpoint==='rms_qr_branch_menu_name'){
       const body=route.request().postDataJSON();
@@ -49,6 +51,13 @@ try {
       if(readFail){readFail=false;json={message:'Fixture: failed to load'};status=500;}
       else json=[{revision:1,document:starterDocument(),live_revision:null}];
     }
+    if(endpoint==='rms_extra_qr_published')json=menu?.live&&!menu.purge_at?[{document:starterDocument(),branch_name:menu.name}]:[];
+    if(endpoint==='rms_extra_qr_delete_archived'){
+      permanentCalls++;
+      assert.equal(route.request().postDataJSON().p_branch,id);
+      assert.ok(menu?.purge_at);
+      json=id;menu=null;
+    }
     if(endpoint==='rms_extra_qr_set_archived'){
       archiveRequests++;
       const {p_branch,p_archived}=route.request().postDataJSON();assert.equal(p_branch,id);
@@ -60,7 +69,9 @@ try {
   page.on('pageerror',e=>issues.push(e.message));
   await page.goto(url+'/fixture-admin');
   const plus=page.getByRole('button',{name:'Новое QR-меню',exact:true});
-  await page.getByRole('article',{name:'Стартовое меню'}).getByText('6 категорий · 14 позиций').waitFor();
+  const starter=page.getByRole('article',{name:'Стартовое меню'});
+  await starter.getByText('4 категории · 8 позиций').waitFor();
+  assert.doesNotMatch(await starter.textContent(),/BC5|Barista/i);
   assert.equal(await page.locator('.qr-branch-grid').getByText('BC1',{exact:true}).count(),0);
   const bc5=page.locator('.qr-branch-card').filter({has:page.getByText('BC5',{exact:true})});
   await bc5.getByRole('button',{name:/Переименовать:/}).click();
@@ -77,6 +88,26 @@ try {
   await dlg.getByRole('button',{name:'Новое QR-меню'}).click();
   await page.getByText('Есть неопубликованный черновик',{exact:true}).waitFor();
   assert.equal(await page.getByText('Загрузка меню…',{exact:true}).count(),0);
+  const preview=page.locator('[data-qr-extra-preview]');
+  await preview.getByRole('heading',{name:'Тестовое меню',exact:true}).waitFor();
+  assert.equal(await preview.locator('.product-card').count(),8);
+  await preview.locator('.product-card').first().locator('img').evaluate(img=>img.decode());
+  assert.match(await preview.locator('.product-card').first().locator('img').getAttribute('src'),/starter-oatmeal/);
+  assert.equal(await preview.getByRole('navigation',{name:'QR Menu',exact:true}).locator('button > svg').count(),4);
+  await preview.getByRole('button',{name:'Добавить: Овсянка с фруктами',exact:true}).click();
+  await preview.getByRole('button',{name:'Корзина · 1',exact:true}).click();
+  assert.match(await preview.locator('.total-card').textContent(),/6.50/);
+  await preview.getByRole('button',{name:'Меню',exact:true}).click();
+  await preview.getByRole('button',{name:'Горячие блюда',exact:true}).click();
+  assert.equal(await preview.locator('.product-card').count(),2);
+  const guest=await ctx.newPage();
+  await guest.goto(url+'/fixture-menu?qr=menu&extra_menu='+id);
+  await guest.getByText('Меню пока не опубликовано или недоступно.',{exact:true}).waitFor();
+  menu.live=true;
+  await guest.reload();
+  await guest.getByRole('heading',{name:'Тестовое меню',exact:true}).waitFor();
+  assert.equal(await guest.locator('.product-card').count(),8);
+  await guest.close();
   assert.equal(await page.locator('.qr-branch-card').count(),5);
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Переименовать: Тестовое меню'}).click();
@@ -86,20 +117,27 @@ try {
   await dlg.getByRole('button',{name:'Сохранить',exact:true}).click();
   const card=page.locator('.qr-extra-card').filter({hasText:'Переименовано'});
   const del=card.getByRole('button',{name:'Удалить меню: Переименовано'});
-  assert.equal(await del.locator('svg').getAttribute('width'),'22');
-  assert.equal((await del.textContent()).trim(),'Удалить');
+  assert.equal(await del.locator('svg').getAttribute('width'),'23');
+  assert.equal((await del.textContent()).trim(),'');
   await del.click();await dlg.getByRole('button',{name:'Отмена'}).click();assert.equal(archiveRequests,0);
   await del.click();await dlg.getByRole('button',{name:'Удалить',exact:true}).click();
   await card.getByText('Архив',{exact:true}).waitFor();
   assert.equal(await card.getByRole('link').count(),0);
   assert.equal(await card.getByRole('button',{name:'Управлять'}).count(),0);
   assert.equal(archiveRequests,1);
+  const purge=card.getByRole('button',{name:'Удалить навсегда: Переименовано',exact:true});
+  await purge.click();await dlg.getByRole('button',{name:'Отмена'}).click();
+  assert.equal(permanentCalls,0);
   await card.getByRole('button',{name:'Восстановить'}).click();
   await del.waitFor();
   readFail=true;
   await card.getByRole('button',{name:'Управлять'}).click();
   await page.getByRole('button',{name:'Повторить загрузку'}).click();
   await page.getByText('Есть неопубликованный черновик',{exact:true}).waitFor();
+  await del.click();await dlg.getByRole('button',{name:'Удалить',exact:true}).click();
+  await purge.click();await dlg.getByRole('button',{name:'Удалить навсегда',exact:true}).click();
+  await card.waitFor({state:'detached'});
+  assert.equal(permanentCalls,1);
   assert.deepEqual(issues,[]);
   console.log('QR UI: desktop alignment, mobile labels, new-menu loading, rename, cancel, archive, restore and retry passed');
 }finally{await browser.close();await server.close()}

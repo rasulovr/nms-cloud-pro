@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {PGlite} from '@electric-sql/pglite'
-import {starterDocument} from './generate-bc5-qr-starter.mjs'
+import {starterDocument} from './generate-qr-starter.mjs'
 const db=new PGlite()
 const migration=name=>readFileSync(new URL('../supabase/migrations/'+name,import.meta.url),'utf8')
 const query=async(sql,args=[]) => (await db.query(sql,args)).rows
@@ -27,18 +27,23 @@ try {
   assert.match(sql,/create extension if not exists pg_cron;/)
   await db.exec(sql.replace('create extension if not exists pg_cron;', ''))
   await db.exec(migration('20261201143900_rms_qr_bc5_starter.sql'))
+  await db.exec(migration('20261201145100_rms_qr_generic_starter.sql'))
   const snapshot=()=>query('select * from public.rms_qr_tables order by branch_id,table_number')
   const baseline=await snapshot()
   await db.exec("set role authenticated; set test.admin='yes'")
-  const seeded=await call("select public.rms_extra_qr_create_from_bc5('Starter copy')")
+  const seeded=await call("select public.rms_extra_qr_create_from_starter('Starter copy')")
   const docResult=await query('select * from public.rms_extra_qr_read($1)',[seeded])
   const docStats=docResult[0].document
   assert.deepEqual(docStats,starterDocument())
   assert.equal(docResult[0].revision,1)
   assert.equal(docResult[0].live_revision,null)
-  assert.equal(Object.keys(docStats.categories).length,6)
-  assert.equal(Object.keys(docStats.items).length,14)
-  assert(Object.values(docStats.order).every(x=>x.length>=2&&x.length<=3))
+  assert.equal(Object.keys(docStats.categories).length,4)
+  assert.equal(Object.keys(docStats.items).length,8)
+  assert(Object.values(docStats.order).every(x=>x.length===2))
+  for(const item of Object.values(docStats.items)){
+    assert.match(item.image,/^\/menu\/starter-[a-z]+\.jpg$/);
+    assert.equal(readFileSync(new URL('../public'+item.image,import.meta.url)).readUInt16BE(0),0xffd8);
+  }
   assert.deepEqual(await query('select * from public.rms_extra_qr_published($1)',[seeded]),[])
   const branchRename=(id,name)=>call('select public.rms_qr_branch_menu_name($1,$2)',[id,name])
   await assert.rejects(branchRename('BC1','Not allowed'),/QR_MENU_NOT_FOUND/)
@@ -52,7 +57,7 @@ try {
   assert.deepEqual(readConfig(after),{...readConfig(baseline),branch_name:'New name'})
   await db.exec("set role authenticated; set test.admin='no'")
   await assert.rejects(branchRename('BC5','Nope'),/QR_MENU_FORBIDDEN/)
-  await assert.rejects(call("select public.rms_extra_qr_create_from_bc5('Nope')"),/QR_MENU_FORBIDDEN/)
+  await assert.rejects(call("select public.rms_extra_qr_create_from_starter('Nope')"),/QR_MENU_FORBIDDEN/)
   await db.exec("set test.admin='yes'")
   const create=name=>call('select public.rms_extra_qr_name(null,$1)',[name])
   const id=await create('Тестовое меню'), other=await create('Не трогать')
@@ -71,6 +76,17 @@ try {
   await assert.rejects(archive(id,true),/QR_MENU_FORBIDDEN/)
   assert.deepEqual(await list(),[])
   await db.exec("set test.admin='yes'")
+  const removeArchived=x=>call('select public.rms_extra_qr_delete_archived($1)',[x])
+  await assert.rejects(removeArchived(other),/QR_MENU_NOT_ARCHIVED/)
+  const deletable=await create('Проверка удаления из архива')
+  await save(deletable,0,true)
+  await archive(deletable,true)
+  await db.exec("set test.admin='no'")
+  await assert.rejects(removeArchived(deletable),/QR_MENU_FORBIDDEN/)
+  await db.exec("set test.admin='yes'")
+  assert.equal(await removeArchived(deletable),deletable)
+  assert.deepEqual(await guest(deletable),[])
+  assert.ok(!(await list()).some(x=>x.id===deletable))
   const deadline=await archive(id,true)
   assert(Math.abs(+new Date(deadline)-Date.now()-30*86400000)<10000)
   assert.equal(+new Date(await archive(id,true)),+new Date(deadline))
@@ -96,5 +112,5 @@ try {
   await db.exec(command)
   assert.deepEqual((await query('select id from rms_qr_extra.menus')).map(x=>x.id).sort(),[other,stillArchived,seeded].sort())
   assert.equal(await call('select count(*)::int from rms_qr_extra.docs'),1)
-  console.log('QR SQL: BC5 template isolation, branch title preservation, no auto-publication, archive/restore and purge passed')
+  console.log('QR SQL: generic template isolation, branch title preservation, no auto-publication, manual delete, archive/restore and automatic purge passed')
 } finally {await db.close()}
