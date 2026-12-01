@@ -8,3 +8,47 @@
 .rms-pro-shell label>.rms-month-trigger{width:100%;min-width:0;gap:8px}
 .rms-pro-shell label>.rms-month-trigger span:first-child{overflow:hidden;text-overflow:ellipsis}
 .rms-pro-shell .supplier-custom-period-visible .rms-date-time-trigger{width:100%;min-width:0}
+
+/* Dashboard and Finance use two equal filters after combining month and year. */
+.rms-pro-shell .dashboard-v23-head{
+  grid-template-columns:minmax(0,1fr) minmax(0,452px);
+}
+.rms-pro-shell .dashboard-v23-filters{
+  width:100%;
+  min-width:0;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.rms-pro-shell .dashboard-v23-filters>label{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+  align-self:stretch;
+  gap:6px;
+}
+.rms-pro-shell .dashboard-v23-filters>label>:is(select,.rms-month-trigger){
+  box-sizing:border-box;
+  width:100%;
+  height:48px;
+  min-height:48px;
+  max-width:none;
+  padding:0 15px!important;
+  border-radius:14px!important;
+  border:1px solid rgba(148,163,184,.34)!important;
+  background:rgba(255,255,255,.88)!important;
+  color:#06142d!important;
+  font-size:14px!important;
+  font-weight:750!important;
+}
+.rms-pro-shell .dashboard-v23-filters>label>.rms-month-trigger span:first-child{
+  overflow:visible;
+  text-overflow:clip;
+}
+.rms-pro-shell .dashboard-v23-filters .rms-month-trigger span:last-child{flex:none}
+@media(max-width:1050px){
+  .rms-pro-shell .dashboard-v23-head{grid-template-columns:minmax(0,1fr)}
+  .rms-pro-shell .dashboard-v23-head .dashboard-v23-filters{max-width:452px}
+}
+@media(max-width:560px){
+  .rms-pro-shell .dashboard-v23-filters{grid-template-columns:minmax(0,1fr)}
+}
