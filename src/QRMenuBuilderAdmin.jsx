@@ -1,7 +1,8 @@
+import {QRExtraInfoEditor,QRExtraRatingsEditor} from './QRExtraSettings';
 import RmsLoading from './RmsLoading.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from './supabase';
-import {ArrowDown,ArrowUp,GripVertical,ScanLine,Store,ExternalLink,ListChecks,Layers,CalendarClock,Megaphone,Image,CloudUpload,Search,ChevronRight,Utensils,Plus} from 'lucide-react';
+import {ArrowDown,ArrowUp,GripVertical,ScanLine,Store,ExternalLink,ListChecks,Layers,CalendarClock,Megaphone,Image,CloudUpload,Search,ChevronRight,Utensils,Plus,Info,Star} from 'lucide-react';
 import {localizeCategory,localizeProduct} from './qrMenuTranslations';
 import {branchMenuConfigTable,normalizeProduct,prepareNativeQrRows} from './qrMenuNative';
 import QRPaperTag from './QRPaperTag';
@@ -38,6 +39,8 @@ const workspaceSections=[
   {id:'offer',label:'Спецпредложение',icon:Megaphone},
   {id:'winter',label:'Шапки',icon:Image},
   {id:'qr-code',label:'QR-код',icon:ScanLine},
+  {id:'info',label:'Info',icon:Info,extra:true},
+  {id:'ratings',label:'Рейтинг',icon:Star,extra:true},
 ];
 const blank=()=>({kind:'new',category:'',image:'',price:'',tags:[],names:{},descriptions:{},facts:productFactsForm()});
 const emptyOffer=()=>({enabled:false,product_id:'',image:'',seconds:5,titles:{},descriptions:{}});
@@ -304,7 +307,7 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {workspaceSections.filter(x=>(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+        {workspaceSections.filter(x=>(!x.extra||extraMenu)&&(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
           disabled={busy||hasUnstoredOrder&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');if(id==='categories'&&!hasUnstoredOrder)chooseCategory('');setTab(id);}}>
           <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}
@@ -319,6 +322,8 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
         <BranchGuestPreview branch={branch} draft={doc} name={branchName}/>}
     </React.Suspense>}
     {tab==='qr-code'&&printPanel}
+    {extraMenu&&loaded&&tab==='info'&&<QRExtraInfoEditor value={doc.venue_info} busy={busy} onSave={venue_info=>write({...doc,venue_info})}/>}
+    {extraMenu&&loaded&&tab==='ratings'&&<QRExtraRatingsEditor enabled={doc.ratings_enabled===true} busy={busy} onSave={ratings_enabled=>write({...doc,ratings_enabled})}/>}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}
     {loaded&&tab==='categories'&&<>

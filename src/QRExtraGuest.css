@@ -1,0 +1,11 @@
+.qr-extra-line-text { white-space: pre-line; overflow-wrap: anywhere; }
+.qr-extra-socials { display: flex; gap: .35rem .8rem; flex-wrap: wrap; }
+.app-shell .qr-dish-rating { display: grid; gap: .35rem; padding: .65rem 0; margin: .45rem 0 .7rem; border-top: 1px solid rgba(167,145,114,.28); }
+.app-shell .qr-dish-rating-stars { display: flex; flex-wrap: wrap; }
+.app-shell .qr-dish-rating-stars button {
+  display: inline-grid; place-items: center; padding: 0; min-width: 44px; min-height: 44px;
+  color: inherit; font-size: 1.55rem; line-height: 1; background: none; border: 0; border-radius: .4rem;
+}
+.app-shell .qr-dish-rating-stars button[data-filled=true] { color: #bf8443; }
+.app-shell .qr-dish-rating-stars button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.app-shell .qr-dish-rating-retry { justify-self: start; }

@@ -1,3 +1,4 @@
+import {qrExtraInfo} from './qrExtraInfo.mjs';
 import {cleanQrDisplaySchedule,emptyQrDisplaySchedule} from './qrDisplaySchedule.mjs';
 import {tagCodes} from './qrMenuTags.mjs';
 import {resolveQrArchiveImage} from './qrArchivedImages.mjs';
@@ -10,7 +11,7 @@ export function cleanQrArchivedCategories(value){
   return [...new Set(value.slice(0,500).filter(key=>typeof key==='string'&&key.length>0&&key.length<=180&&!['__proto__','constructor','prototype'].includes(key)))];
 }
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x:{};
-export const cleanQrBuilder=d=>({...(Array.isArray(d?.archived_source_categories)?{archived_source_categories:cleanQrArchivedCategories(d.archived_source_categories)}:{}),categories:object(d?.categories),items:object(d?.items),order:object(d?.order),product_facts:object(d?.product_facts),display_schedule:cleanQrDisplaySchedule(d?.display_schedule),winter_featured:cleanWinterFeatured(d?.winter_featured),offer:d?.offer&&typeof d.offer==='object'?d.offer:null});
+export const cleanQrBuilder=d=>({...(d?.venue_info?{venue_info:qrExtraInfo(d.venue_info)}:{}),...(typeof d?.ratings_enabled==='boolean'?{ratings_enabled:d.ratings_enabled}:{}),...(Array.isArray(d?.archived_source_categories)?{archived_source_categories:cleanQrArchivedCategories(d.archived_source_categories)}:{}),categories:object(d?.categories),items:object(d?.items),order:object(d?.order),product_facts:object(d?.product_facts),display_schedule:cleanQrDisplaySchedule(d?.display_schedule),winter_featured:cleanWinterFeatured(d?.winter_featured),offer:d?.offer&&typeof d.offer==='object'?d.offer:null});
 export const qrBuilderText=(o,lang)=>String(o?.[lang]||o?.ru||o?.az||o?.en||'');
 export const qrBuilderImage=url=>typeof url==='string'&&(/^(https:\/\/[^\s]+|\/menu\/[\w.-]+)$/i.test(url))?resolveQrArchiveImage(url):'';
 // Apply explicit ordering only within its category, preserving positions of other categories.

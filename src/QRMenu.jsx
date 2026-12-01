@@ -1,3 +1,5 @@
+import {QRExtraGuestInfo,QRExtraDishRating} from './QRExtraGuest';
+import {qrWifiEscape} from './qrExtraInfo.mjs';
 import ExtraMenuSource from './ExtraPublishedQR'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
@@ -315,9 +317,9 @@ function getBakuDayPhase(hour = getBakuHour()) {
   if (hour >= 18 && hour < 20) return "evening";
   return "night";
 }
-function WifiQr({ ssid, password }) {
+function WifiQr({ ssid, password, language="ru" }) {
   const canvasRef = useRef(null);
-  const wifiPayload = `WIFI:T:WPA;S:${String(ssid).replace(/[\\;,:]/g, "\\export default function QRMenu() {")};P:${String(password).replace(/[\\;,:]/g, "\\export default function QRMenu() {")};;`;
+  const wifiPayload = `WIFI:T:${password?"WPA":"nopass"};S:${qrWifiEscape(ssid)};P:${qrWifiEscape(password||"")};;`;
   useEffect(() => {
     let disposed = false;
     const render = () => window.RmsQRCode?.toCanvas?.(canvasRef.current, wifiPayload, { width: 116, margin: 1, errorCorrectionLevel: "M" });
@@ -326,13 +328,14 @@ function WifiQr({ ssid, password }) {
       return undefined;
     }
     const script = document.createElement("script");
-    script.src = "https://baristachef.rms.rest/assets/qrcode-browser-v1.js";
+    script.src = "/assets/qrcode-browser-v1.js";
     script.async = true;
     script.onload = () => { if (!disposed) render(); };
     document.head.appendChild(script);
     return () => { disposed = true; script.remove(); };
   }, [wifiPayload]);
-  return <div className="wifi-qr" aria-label="QR-код Wi-Fi"><canvas ref={canvasRef} /><small>Наведите камеру, чтобы подключиться</small></div>;
+  const hint={ru:"Наведите камеру, чтобы подключиться",az:"Qoşulmaq üçün kameranı yönəldin",en:"Scan with your camera to connect"}[language];
+  return <div className="wifi-qr" aria-label="Wi-Fi QR"><canvas ref={canvasRef} /><small>{hint}</small></div>;
 }
 
 export default function QRMenu() {
@@ -930,8 +933,9 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     const timer = window.setTimeout(() => setDayOfferPhase("hidden"), 520);
     return () => window.clearTimeout(timer);
   }, [dayOfferPhase]);
+  const blockOfferPageScroll = !preview && dayOfferPhase !== "hidden" && Boolean(shownDayOffer);
   useEffect(() => {
-    if (dayOfferPhase === "hidden") return undefined;
+    if (!blockOfferPageScroll) return undefined;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event) => {
       if (event.key === "Escape") setDayOfferPhase("closing");
@@ -942,7 +946,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [dayOfferPhase]);
+  }, [blockOfferPageScroll]);
   const pairings = useMemo(() => {
     if (!selectedProduct || isExtraCategory(selectedProduct)) return [];
     const referenceProduct = resolveReferenceMenuProduct(selectedProduct);
@@ -1391,9 +1395,10 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
           {approvedMenuDesign && <small>{language==="ru"?"Данные о погоде:":language==="az"?"Hava məlumatı:":"Weather data:"} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · {language==="ru"?"Температура округлена":language==="az"?"Temperatur yuvarlaqlaşdırılıb":"Temperature rounded"}</small>}
           <span className="eyebrow">{branchName}</span><h2>{t.information}</h2>
           <div className="info-grid">
+            {isIndependent&&<QRExtraGuestInfo name={branchName} info={builderLive?.venue_info} language={language} t={t} WifiQr={WifiQr}/>}
             {!isIndependent&&<article><span>◷</span><div><b>{t.hours}</b><p>{t.schedule}<br />{t.sunday}</p></div></article>}
             {!isIndependent&&!preview&&<article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>}
-            <article><span>◎</span><div><b>{t.branch}</b><p>{branchName}</p></div></article>
+            {!isIndependent&&<article><span>◎</span><div><b>{t.branch}</b><p>{branchName}</p></div></article>}
             {!isIndependent&&<article><span>◌</span><div><b>{t.social}</b><p><a href="https://instagram.com/baristachefaz" target="_blank" rel="noreferrer">@baristachefaz</a></p></div></article>}
           </div>
           {!isIndependent&&!preview&&<button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>}
@@ -1437,6 +1442,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     })}
   </fieldset>}
   {selectedProduct.options.length > 0 && <div className="modal-options">{selectedProduct.options.map((option) => <small key={option}>{option}</small>)}</div>}
+              {isIndependent&&builderLive?.ratings_enabled===true&&<QRExtraDishRating key={selectedProduct.id} menuId={menuId} productId={selectedProduct.id} language={language} preview={preview}/>}
               {pairings.length > 0 && <div className="pairings">
                   <div className="pairing-grid">
                     {pairings.map((product) => <article key={product.id}>
@@ -1473,6 +1479,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
         type="button"
         className={`qr-day-offer-overlay ${dayOfferPhase === "closing" ? "is-closing" : ""}`}
         onClick={() => setDayOfferPhase("closing")}
+        onKeyDown={preview ? (event)=>{if(event.key==="Escape"){event.stopPropagation();setDayOfferPhase("closing");}} : undefined}
         aria-label={language === "ru" ? "Закрыть предложение дня" : language === "az" ? "Günün təklifini bağla" : "Close today's offer"}
       >
         {shownDayOffer.product.image && <ProgressiveMenuPhoto mode="hero" src={shownDayOffer.product.image} alt="" onError={useRecoveredImageFallback} />}
