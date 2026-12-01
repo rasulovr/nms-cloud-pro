@@ -88,6 +88,34 @@ try {
   await name.fill('Тестовое меню');
   await dlg.getByRole('button',{name:'Новое QR-меню'}).click();
   await page.getByText('Есть неопубликованный черновик',{exact:true}).waitFor();
+  const createdCard=page.locator('.qr-extra-card').filter({has:page.getByRole('heading',{name:'Тестовое меню',exact:true})});
+  await createdCard.getByText('RU · AZ · EN',{exact:true}).waitFor();
+  const tileCode=createdCard.getByRole('img',{name:'QR Тестовое меню',exact:true});
+  await tileCode.waitFor();
+  const qrUrl='https://app.rms.rest/?qr=menu&extra_menu='+id;
+  const expectedPath=await page.evaluate(url=>{
+    const {modules}=window.RmsQRCode.create(url,{errorCorrectionLevel:'M'});
+    let d='';
+    for(let y=0;y<modules.size;y++)for(let x=0;x<modules.size;x++)if(modules.get(y,x))d+=`M${x+4} ${y+4}h1v1h-1z`;
+    return d;
+  },qrUrl);
+  assert.equal(await tileCode.locator('path').getAttribute('d'),expectedPath);
+  const tileBounds=await tileCode.boundingBox();
+  assert.ok(tileBounds.width>=60&&tileBounds.height>=60);
+  if(process.env.QR_DECODER_PATH){
+    const {default:decode}=await import(process.env.QR_DECODER_PATH);
+    const pixels=await tileCode.evaluate(async svg=>{
+      const src=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+      try{
+        const img=new Image();img.src=src;await img.decode();
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=240;
+        canvas.getContext('2d').drawImage(img,0,0,240,240);
+        return Array.from(canvas.getContext('2d').getImageData(0,0,240,240).data);
+      }finally{URL.revokeObjectURL(src);}
+    });
+    assert.equal(decode(new Uint8ClampedArray(pixels),240,240)?.data,qrUrl);
+  }
+
   assert.equal(await page.getByText('Загрузка меню…',{exact:true}).count(),0);
   const preview=page.locator('[data-qr-extra-preview]');
   await preview.locator('.qr-winter-brand').getByText('Тестовое меню',{exact:true}).waitFor();
@@ -133,6 +161,9 @@ try {
   await del.click();await dlg.getByRole('button',{name:'Отмена'}).click();assert.equal(archiveRequests,0);
   await del.click();await dlg.getByRole('button',{name:'Удалить',exact:true}).click();
   await card.getByText('Архив',{exact:true}).waitFor();
+  assert.equal(await card.getByRole('img',{name:/^QR /}).count(),0);
+  assert.equal(await card.getByText('RU · AZ · EN',{exact:true}).count(),0);
+
   assert.equal(await card.getByRole('link').count(),0);
   assert.equal(await card.getByRole('button',{name:'Управлять'}).count(),0);
   assert.equal(archiveRequests,1);

@@ -36,28 +36,15 @@ function vector(encoder, url) {
   return { size: modules.size + 8, path }
 }
 
-function Code({ image }) {
-  return <svg viewBox={`0 0 ${image.size} ${image.size}`} role="img" aria-label="QR" shapeRendering="crispEdges">
+function Code({ image, label = "QR" }) {
+  return <svg viewBox={`0 0 ${image.size} ${image.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
     <rect width={image.size} height={image.size} fill="#fff" />
     <path fill="#000" d={image.path} />
   </svg>
 }
 
-export default function QRMenuCodePrint({ branches, tables, getUrl, lang, privatePreview = false }) {
-  const [branchLabel, tableLabel, general, print, download, open, scan, empty, error, privateHint] = labels[lang] || labels.ru
-  const [selected, setSelected] = useState('')
-  const [table, setTable] = useState('')
+function useQrVector(url) {
   const [generated, setGenerated] = useState(null)
-  const branch = branches.find(option => option.code === selected) || branches[0]
-  const options = branch ? [...new Set(tables.filter(row => row.is_active !== false &&
-    [branch.id, branch.code].includes(String(row.branch_id)))
-    .map(row => String(row.table_number || '').trim()).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : []
-  const tableNumber = options.includes(table) ? table : ''
-  const url = branch ? getUrl(branch.code, tableNumber) : ''
-  const image = generated?.url === url ? generated.image : null
-  const failed = generated?.url === url && generated.failed
-
   useEffect(() => {
     if (!url) return
     let current = true
@@ -68,6 +55,31 @@ export default function QRMenuCodePrint({ branches, tables, getUrl, lang, privat
     })
     return () => { current = false }
   }, [url])
+  return generated?.url === url ? generated : null
+}
+
+// Use the very same local encoder as the print and SVG section.
+export function QRMenuTileCode({ url, label }) {
+  const state=useQrVector(url)
+  return <span className="qr-menu-tile-code">
+    {state?.image ? <Code image={state.image} label={label}/> : <span aria-hidden="true">{state?.failed?'!':'QR'}</span>}
+  </span>
+}
+
+export default function QRMenuCodePrint({ branches, tables, getUrl, lang, privatePreview = false }) {
+  const [branchLabel, tableLabel, general, print, download, open, scan, empty, error, privateHint] = labels[lang] || labels.ru
+  const [selected, setSelected] = useState('')
+  const [table, setTable] = useState('')
+  const branch = branches.find(option => option.code === selected) || branches[0]
+  const options = branch ? [...new Set(tables.filter(row => row.is_active !== false &&
+    [branch.id, branch.code].includes(String(row.branch_id)))
+    .map(row => String(row.table_number || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : []
+  const tableNumber = options.includes(table) ? table : ''
+  const url = branch ? getUrl(branch.code, tableNumber) : ''
+  const state=useQrVector(url)
+  const image=state?.image
+  const failed=state?.failed
 
   function saveSvg() {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${image.size} ${image.size}" shape-rendering="crispEdges"><rect width="${image.size}" height="${image.size}" fill="white"/><path fill="black" d="${image.path}"/></svg>`

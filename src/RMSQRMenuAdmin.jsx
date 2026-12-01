@@ -20,6 +20,7 @@ import { supabase } from './supabase'
 import { localizeProduct } from './qrMenuTranslations'
 import './RMSQRMenuAdmin.css'
 import QRMenuBuilderAdmin from './QRMenuBuilderAdmin'
+import {QRMenuTileCode} from './QRMenuCodePrint'
 import QRPositionPhoto from './QRPositionPhoto'
 import { qrPositionEffectiveImage, qrPositionPhotoEdit } from './qrPositionPhoto.mjs'
 
@@ -1150,8 +1151,14 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                   </article>
                 ))}
                 {canManageTags&&visibleExtraRows.map(row=><article className={`qr-branch-card qr-extra-card ${row.purge_at?'qr-extra-archived':extraSelected===row.id?'selected':''}`} key={row.id}>
-                  <div className="qr-branch-card-top"><div className="qr-branch-code"><QrCode size={16}/><b title={row.name}>{row.name}</b></div>{row.purge_at&&<span className="qr-status-chip archive">{archiveUi.archived}</span>}</div>
-                  <div className="qr-branch-card-main"><p>{row.purge_at?archiveUi.until+' '+archiveDate(row.purge_at,adminLanguage):row.item_count+' '+ui.items}</p></div>
+                  <div className="qr-branch-card-top"><div className="qr-branch-code"><QrCode size={16} aria-hidden="true"/><b>{row.purge_at?row.name:'QR Menu'}</b></div>{row.purge_at&&<span className="qr-status-chip archive">{archiveUi.archived}</span>}</div>
+                  <div className="qr-branch-card-main">{row.purge_at?
+                    <p>{archiveUi.until+' '+archiveDate(row.purge_at,adminLanguage)}</p>:
+                    <>
+                      <QRMenuTileCode url={extraMenuUrl(row.id)} label={'QR '+row.name}/>
+                      <div><h4>{row.name}</h4><p>{row.item_count} {ui.items}</p><small>RU · AZ · EN</small></div>
+                    </>
+                  }</div>
                   {row.purge_at?<div className="qr-branch-actions"><button type="button" className="qr-extra-restore" disabled={extraBusy} onClick={()=>setExtraArchived(row,false)}><ArchiveRestore size={16} aria-hidden="true"/>{archiveUi.restore}</button>
                     <button type="button" className="qr-extra-delete" disabled={extraBusy} title={archiveUi.permanent} aria-label={archiveUi.permanent+': '+row.name} onClick={()=>{setArchiveError('');setArchiveIntent(row)}}><Trash2 size={23} aria-hidden="true"/></button>
                   </div>:
