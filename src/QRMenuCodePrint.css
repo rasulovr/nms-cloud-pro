@@ -1,0 +1,14 @@
+.rms-qr-code-preview{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.rms-qr-code-preview>svg{display:block;width:168px;height:168px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}
+.rms-qr-code-details{display:grid;gap:12px}
+.rms-qr-code-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rms-qr-code-actions>button,.rms-qr-code-actions>a{display:inline-flex;align-items:center;gap:7px}
+.rms-qr-code-print{display:none}
+@media print{
+  body:has(>.rms-qr-code-print){display:block!important;background:white!important;color:black!important;min-height:0!important;margin:0!important;padding:0!important}
+  body:has(>.rms-qr-code-print)>:not(.rms-qr-code-print){display:none!important}
+  body>.rms-qr-code-print{display:block!important;text-align:center;padding:12mm 6mm;font:14pt system-ui,sans-serif;color:#000;background:#fff;break-inside:avoid}
+  .rms-qr-code-print h1{font-size:22pt;margin:0 0 4mm}
+  .rms-qr-code-print p{margin:3mm 0}
+  .rms-qr-code-print svg{display:block;width:66mm;height:66mm;margin:2mm auto}
+}

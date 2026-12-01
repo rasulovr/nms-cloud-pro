@@ -7,6 +7,12 @@ import {createRequire} from 'node:module'
 import {transformSync} from 'esbuild'
 import {profitabilitySurface,profitabilityTrend,formatVerifiedProfit,profitStatusText,profitReasonText,profitBasisText,profitDisclosureText} from '../src/profitability-surface.mjs'
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server')
+// The fixture's current and prior months are November and October 2026.
+const fixtureNow = new Date('2026-11-05T12:00:00Z').getTime()
+class FixtureDate extends Date {
+  constructor(...args) { super(...(args.length ? args : [fixtureNow])) }
+  static now() { return fixtureNow }
+}
 const part=fs.readFileSync('src/main.parts/part-03.jsxpart','utf8')
 const legacy={net:50014.3208,revenue:295837.3476,expenses:245823.0268,totalExpenses:245823.0268,branchRows:[{id:'A',name:'Synthetic A',net:50014.3208,revenue:295837.3476,totalExpenses:245823.0268}],previous:{net:100,revenue:100,expenses:50,branchRows:[]},expenseRows:[]}
 const report={rows:[{id:'A',name:'Synthetic A',revenue:100,totalExpenses:40,net:60,taxRate:0,expenseCategories:[{key:'salary',name:'Salary',amount:40,details:[{date:'2026-10-01',amount:40}]}]}],summaryInputs:{period:{from:'2026-10-01',toExclusive:'2026-11-01'},monthlyAllocationIsolated:true,revenueRows:[{id:'r',branch_id:'A',revenue_date:'2026-10-01',cash_amount:100,bank_amount:0,wolt_amount:0}],coverageIssues:[{month:'2026-10',reason:'missing-coverage-manifest',severity:'blocking_runtime_basis'}]}}
@@ -22,12 +28,12 @@ function render(name,profit,branch='__all__',selectedMonth=10) {
  if(name==='Finance')code=code.replace('\n  return (','\n  globalThis.qaExports={exportFinanceMonthlyCsv,printFinanceMonthlyReport};\n  return (')
  let state=0,csv,printed
  const props={t:x=>x,lang:'ru'}
- const ctx=vm.createContext({revenueComparisonValues,defaultYears:()=>[2026],MONTHS:Array(12).fill("Synthetic"),React,console,Date,Math,Number,String,Map,Set,JSON,Intl,
+ const ctx=vm.createContext({revenueComparisonValues,defaultYears:()=>[2026],MONTHS:Array(12).fill("Synthetic"),React,console,Date:FixtureDate,Math,Number,String,Map,Set,JSON,Intl,
   useState:initial=>{const index=state++;return [index===0?branch:index===1?2026:index===2?selectedMonth:initial===null?legacy:initial,()=>{}]},
   useEffect:()=>{},useMemo:f=>f(),useRef:initial=>({current:initial===''?`2026/${selectedMonth}/${branch}`:initial}),
   useBranches:()=>({branches:[{id:'A',name:'Synthetic A'}],loaded:true}),
   useVerifiedProfitability:()=>({...profit,trend:profitabilityTrend(profit,blocked)}),
-  isBazarExpenseName:()=>false,actualProfitabilityView,isClosedProfitabilityMonth,formatProfitabilityComparison,formatVerifiedProfit,profitStatusText,profitReasonText,profitBasisText,profitDisclosureText,parseNum:v=>Number(v)||0,fmt:v=>(Number(v)||0).toFixed(2),pct:v=>(Number(v)||0).toFixed(2)+'%',
+  isBazarExpenseName:()=>false,actualProfitabilityView,isClosedProfitabilityMonth:(year,month,now=new FixtureDate())=>isClosedProfitabilityMonth(year,month,now),formatProfitabilityComparison,formatVerifiedProfit,profitStatusText,profitReasonText,profitBasisText,profitDisclosureText,parseNum:v=>Number(v)||0,fmt:v=>(Number(v)||0).toFixed(2),pct:v=>(Number(v)||0).toFixed(2)+'%',
   monthStart:(y,m)=>`${y}-${String(m).padStart(2,'0')}-01`,todayISO:()=> '2026-11-05',normalizeExpenseText:v=>String(v||'').toLowerCase(),rmsFinanceExpenseGroupName:()=>'',rmsNextMonthStart:()=> '2026-11-01',
   I18N:{ru:{months:Array(12).fill('Synthetic')}},
   ProfitabilitySourceNotice:({profit})=>React.createElement('p',{},profit.available?'Verified':profit.reasons.join(', ')),

@@ -55,7 +55,7 @@ const start=source.indexOf('async function rmsLoadRevenueComparison('),end=sourc
 class FixedDate extends Date {constructor(...args){super(...(args.length?args:[now]))}}
 let fail=false,queries=[]
 const supabase={from(table){let start,end;const q={select(){return q},gte(k,v){start=v;return q},lt(k,v){end=v;return q},is(){return q},then(resolve){queries.push([table,start,end]);return Promise.resolve(fail?{error:new Error('synthetic read failure')}:{data:[...base.rows,...base.previousRows].filter(r=>r.revenue_date>=start&&r.revenue_date<end)}).then(resolve)}};return q}}
-const context=vm.createContext({...period,Date:FixedDate,supabase,console:{error(){}},monthStart:(y,m)=>`${y}-${String(m).padStart(2,'0')}-01`,rmsNextMonthStart:month=>{const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10)},readRmsAppSetting:async()=>2,rmsBankCommissionRate:Number,RMS_BANK_COMMISSION_RATE_SETTING:'bank',RMS_DEFAULT_BANK_COMMISSION_RATE:2})
+const context=vm.createContext({...period,currentRevenueMonth:(y,m,date=new FixedDate())=>period.currentRevenueMonth(y,m,date),Date:FixedDate,supabase,console:{error(){}},monthStart:(y,m)=>`${y}-${String(m).padStart(2,'0')}-01`,rmsNextMonthStart:month=>{const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10)},readRmsAppSetting:async()=>2,rmsBankCommissionRate:Number,RMS_BANK_COMMISSION_RATE_SETTING:'bank',RMS_DEFAULT_BANK_COMMISSION_RATE:2})
 vm.runInContext(source.slice(start,end)+'\nglobalThis.load=rmsLoadRevenueComparison',context)
 assert.equal((await context.load(2026,11,'__all__')).currentRevenue,2226)
 assert.equal(queries.length,2);assert.equal(await context.load(2026,10,'__all__'),null)

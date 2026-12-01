@@ -18,6 +18,7 @@ import { localizeProduct } from './qrMenuTranslations'
 import './RMSQRMenuAdmin.css'
 import QRMenuBuilderAdmin from './QRMenuBuilderAdmin'
 import QRPositionPhoto from './QRPositionPhoto'
+import QRMenuCodePrint, { QR_CODE_LABEL } from './QRMenuCodePrint'
 import { qrPositionEffectiveImage, qrPositionPhotoEdit } from './qrPositionPhoto.mjs'
 
 const fmt = (n) => Number(n || 0).toFixed(2)
@@ -893,6 +894,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
       <div className="settings-tabs qr-admin-tabs">
         <button className={tab === 'menu' ? 'active' : ''} onClick={() => setTab('menu')}>{ui.menu}</button>
+        <button type="button" className={tab === 'qr-code' ? 'active' : ''} onClick={() => setTab('qr-code')}>{QR_CODE_LABEL[adminLanguage]}</button>
         <button className={tab === 'tables' ? 'active' : ''} onClick={() => setTab('tables')}>{ui.tables}</button>
         <button className={tab === 'recommendations' ? 'active' : ''} onClick={() => setTab('recommendations')}>{ui.recommendations}</button>
         <button className={tab === 'ratings' ? 'active' : ''} onClick={() => setTab('ratings')}>{ui.ratings}</button>
@@ -907,6 +909,10 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       {msg ? <p className="hint good">{msg}</p> : null}
 
       <section className="grid">
+        {tab === 'qr-code' && <QRMenuCodePrint
+          branches={QR_MENU_BRANCHES.map(code => ({ id: code, code, name: branchDisplayName(code) }))}
+          tables={tables} getUrl={qrUrl} lang={adminLanguage}
+        />}
         {tab === 'tables' && (
           <>
             <div className="card span-2">
