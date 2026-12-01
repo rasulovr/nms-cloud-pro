@@ -1056,3 +1056,16 @@
 .qr-tag-admin > label > select {width:100%;min-height:42px;}
 .qr-tag-admin-options {display:flex;flex-wrap:wrap;gap:10px 18px;margin:12px 0;}
 .qr-tag-admin-options label {display:inline-flex;align-items:center;gap:5px;}
+
+.qr-extra-create {
+  display: inline-grid; place-items: center; margin: auto 0 auto auto;
+  width: 44px; height: 44px; flex: 0 0 44px; padding: 0;
+  border: 1px solid #c4d7f7; border-radius: 12px; background: #f2f7ff;
+  color: #1e54b7; cursor: pointer;
+}
+.qr-extra-create:hover:not(:disabled) { background: #e3efff; }
+.qr-extra-create:focus-visible { outline: 2px solid #1e54b7; outline-offset: 2px; }
+.qr-extra-create:disabled { opacity: .55; cursor: default; }
+.qr-extra-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.qr-extra-form label { display: grid; gap: 5px; }
+.qr-extra-form .qr-branch-manage { flex: 0 0 auto; }

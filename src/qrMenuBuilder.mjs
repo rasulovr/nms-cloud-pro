@@ -49,7 +49,7 @@ export function qrBuilderTransferOrder(order,id,from,to){
   if(Array.isArray(next[to]))next[to]=[...next[to].filter(x=>x!==id),id];
   return next;
 }
-export function qrBuilderOverlay(base,doc,branch){
+export function qrBuilderOverlay(base,doc,branch,{allowNew=false}={}){
   const {items,categories}=cleanQrBuilder(doc);
   const out=[];
   const baseNames=new Map(base.filter(p=>p.categoryNames).map(p=>[p.category,p.categoryNames]));
@@ -64,7 +64,7 @@ export function qrBuilderOverlay(base,doc,branch){
       menuBuilderCopy:entry.copy,menuBuilderNew:entry.kind==='new',
       ...(Array.isArray(entry.tags)?{menuBuilderTags:tagCodes(entry.tags)}:{})});
   }
-  if(branch==='BC4'||branch==='BC5'){
+  if(allowNew||branch==='BC4'||branch==='BC5'){
     const known=new Set(base.map(p=>p.id));
     for(const [id,p] of Object.entries(items)){
       if(known.has(id)||p.kind!=='new'||p.hidden===true||!Number.isSafeInteger(p.price_cents)||p.price_cents<0)continue;
@@ -114,10 +114,10 @@ export function cleanWinterFeatured(o){
 }
 const instrumentalByName=new Map([['трюфельный бургер','трюфельным бургером'],['пицца чикен фунги','пиццей Чикен Фунги']]);
 export const suggestedWinterInstrumental=ru=>instrumentalByName.get(String(ru||'').trim().toLocaleLowerCase('ru'))||'';
-export function qrWinterFeatured(products,settings,lang,unavailable=[]){
+export function qrWinterFeatured(products,settings,lang,unavailable=[],{allowAnyBranch=false}={}){
   const o=cleanWinterFeatured(settings);
   if(!o?.enabled||!qrBuilderLanguages.includes(lang))return null;
-  const p=products.find(x=>x.id===o.product_id&&x.branches?.includes('BC5')&&!unavailable.includes(x.id)&&x.is_available!==false&&!x.is_stopped);
+  const p=products.find(x=>x.id===o.product_id&&(allowAnyBranch||x.branches?.includes('BC5'))&&!unavailable.includes(x.id)&&x.is_available!==false&&!x.is_stopped);
   const image=qrBuilderImage(p?.image);
   if(!image)return null;
   if(o.slogan_mode==='full'){

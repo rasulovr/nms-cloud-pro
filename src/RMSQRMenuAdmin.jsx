@@ -29,6 +29,12 @@ const DEFAULT_QR_BRANCHES = ['BC1', 'BC2', 'BC3', 'BC4', 'BC5', 'Bistro']
 const QR_MENU_BRANCHES = ['BC1', 'BC2', 'BC4', 'BC5']
 const APPROVED_MENU_BRANCH = 'BC1'
 const BRANCH_MENU_CONFIG_TABLE = '__QR_BRANCH_MENU_V1__'
+const EXTRA_MENU_TEXT = {
+  ru:['Новое QR-меню','Переименовать','Название меню','Сохранить','Отмена','Не удалось загрузить дополнительные меню.','Не удалось сохранить меню.','Повторить'],
+  az:['Yeni QR menyu','Adını dəyiş','Menyunun adı','Yadda saxla','Ləğv et','Əlavə menyular yüklənmədi.','Menyu yadda saxlanılmadı.','Yenidən yoxla'],
+  en:['New QR menu','Rename','Menu name','Save','Cancel','Could not load additional menus.','Could not save this menu.','Retry']
+}
+const extraMenuUrl = id => appOrigin()+'/?qr=menu&extra_menu='+encodeURIComponent(id)
 
 const QR_ADMIN_TEXT = {
   ru: {
@@ -156,6 +162,44 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     const { data } = supabase.auth.onAuthStateChange(() => { window.setTimeout(() => { if (active) refresh() }, 0) })
     return () => { active = false; data.subscription.unsubscribe() }
   }, [])
+
+  const [createMenu,renameMenu,menuName,saveMenu,cancelMenu,listExtraError,saveExtraError,retryExtra]=EXTRA_MENU_TEXT[adminLanguage]
+  const [extraRows,setExtraRows]=useState([])
+  const [extraSelected,setExtraSelected]=useState(null)
+  const [extraForm,setExtraForm]=useState(null)
+  const [extraBusy,setExtraBusy]=useState(false)
+  const [extraError,setExtraError]=useState('')
+  const [extraListError,setExtraListError]=useState(false)
+  useEffect(()=>{
+    let active=true
+    if(canManageTags)void loadExtras(()=>active)
+    else {setExtraRows([]);setExtraSelected(null);setExtraForm(null)}
+    return()=>{active=false}
+  },[canManageTags])
+  async function loadExtras(isActive=()=>true){
+    try{
+      const {data,error}=await supabase.rpc('rms_extra_qr_list')
+      if(error)throw error
+      if(isActive()){setExtraRows(data||[]);setExtraListError(false)}
+    }catch{if(isActive())setExtraListError(true)}
+  }
+  const activeExtra=extraRows.find(row=>row.id===extraSelected)
+  function editExtra(row=null){
+    setExtraError('');setExtraForm({id:row?.id??null,name:row?.name??''})
+  }
+  async function submitExtra(e){
+    e.preventDefault()
+    const name=extraForm?.name.trim()
+    if(!canManageTags||extraBusy||!name||name.length>80)return
+    setExtraBusy(true);setExtraError('')
+    try{
+      const {data:id,error}=await supabase.rpc('rms_extra_qr_name',{p_branch:extraForm.id,p_name:name})
+      if(error||!id)throw error||new Error('Missing menu id')
+      setExtraRows(rows=>extraForm.id?rows.map(row=>row.id===id?{...row,name}:row):[...rows,{id,name,item_count:0,live:false}])
+      if(!extraForm.id){setSelectedMenuBranch(null);setExtraSelected(id)}
+      setExtraForm(null)
+    }catch{setExtraError(saveExtraError)}finally{setExtraBusy(false)}
+  }
 
   const [showWifiPassword, setShowWifiPassword] = useState(false)
 
@@ -987,6 +1031,13 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                 <div className="qr-language-badge"><Languages size={16} /><b>RU</b><span>·</span><b>AZ</b><span>·</span><b>EN</b></div>
               </div>
 
+              {canManageTags&&extraForm&&<form id="qr-extra-menu-form" className="qr-extra-form" onSubmit={submitExtra}>
+                <label>{menuName}<input autoFocus value={extraForm.name} onChange={e=>setExtraForm({...extraForm,name:e.target.value})} maxLength={80} disabled={extraBusy} required/></label>
+                <button type="submit" className="qr-branch-manage" disabled={extraBusy||!extraForm.name.trim()}>{extraForm.id?saveMenu:createMenu}</button>
+                <button type="button" className="qr-icon-button" disabled={extraBusy} onClick={()=>setExtraForm(null)}>{cancelMenu}</button>
+                {extraError&&<p role="alert">{extraError}</p>}
+              </form>}
+              {canManageTags&&extraListError&&<p role="alert">{listExtraError} <button type="button" onClick={()=>loadExtras()}>{retryExtra}</button></p>}
               <div className="qr-branch-grid">
                 {QR_MENU_BRANCHES.map(branchId => (
                   <article className={`qr-branch-card ${selectedMenuBranch === branchId ? 'selected' : ''}`} key={branchId}>
@@ -1001,17 +1052,30 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                         <p>{branchItemCount(branchId)} {ui.items}</p>
                         <small>RU · AZ · EN</small>
                       </div>
+                      {canManageTags&&branchId===APPROVED_MENU_BRANCH&&<button type="button" className="qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={22} aria-hidden="true"/></button>}
                     </div>
                     <div className="qr-branch-actions">
-                      <button type="button" className="qr-branch-manage" aria-expanded={selectedMenuBranch === branchId} onClick={() => manageBranchMenu(branchId)}>{ui.manage}</button>
+                      <button type="button" className="qr-branch-manage" aria-expanded={selectedMenuBranch === branchId} onClick={() => {setExtraSelected(null);manageBranchMenu(branchId)}}>{ui.manage}</button>
                       <a href={qrUrl(branchId)} target="_blank" rel="noreferrer" title={ui.open}><ExternalLink size={16} /></a>
                       <button type="button" onClick={() => copyBranchUrl(branchId)} title={ui.copy}><Copy size={16} /></button>
                     </div>
                   </article>
                 ))}
+                {canManageTags&&extraRows.map(row=><article className={`qr-branch-card ${extraSelected===row.id?'selected':''}`} key={row.id}>
+                  <div className="qr-branch-card-top"><div className="qr-branch-code"><QrCode size={16}/><b>{row.name}</b></div></div>
+                  <div className="qr-branch-card-main"><p>{row.item_count} {ui.items}</p></div>
+                  <div className="qr-branch-actions">
+                    <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
+                    <button type="button" disabled={extraBusy} onClick={()=>editExtra(row)} title={renameMenu} aria-label={renameMenu+': '+row.name}><Pencil size={16}/></button>
+                    <a href={extraMenuUrl(row.id)} target="_blank" rel="noreferrer" title={ui.open} aria-label={ui.open+': '+row.name}><ExternalLink size={16}/></a>
+                  </div>
+                </article>)}
               </div>
             </div>
 
+{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} extraMenu={{...activeExtra,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
+  selectedBranch:{id:activeExtra.id,code:activeExtra.id,name:activeExtra.name},tables:[],getUrl:()=>extraMenuUrl(activeExtra.id),lang:adminLanguage
+}}/>}
 {selectedMenuBranch && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch}
   canEdit={canManageTags} printConfig={{
     selectedBranch: { id: selectedMenuBranch, code: selectedMenuBranch, name: branchDisplayName(selectedMenuBranch) },

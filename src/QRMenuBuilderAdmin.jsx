@@ -55,9 +55,9 @@ function Localized({label,value,onChange,large=false,limit=160}){
   const Tag=large?'textarea':'input';
   return <div className="qb-languages"><b>{label}</b>{locales.map(lang=><label key={lang}>{lang.toUpperCase()}<Tag aria-label={label+' '+lang.toUpperCase()} maxLength={limit} value={value?.[lang]||''} onChange={e=>onChange({...value,[lang]:e.target.value})}/></label>)}</div>;
 }
-export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true}){
-  const [branch,setBranch]=useState(()=>canEdit&&qrBuilderBranches.includes(initialBranch)?initialBranch:(printConfig?.selectedBranch?.code||initialBranch));
-  const printBranch=canEdit
+export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true, extraMenu}){
+  const [branch,setBranch]=useState(()=>!extraMenu&&canEdit&&qrBuilderBranches.includes(initialBranch)?initialBranch:(printConfig?.selectedBranch?.code||initialBranch));
+  const printBranch=canEdit&&!extraMenu
     ? {id:branch,code:branch,name:printConfig?.branchName?.(branch)||branch}
     : printConfig?.selectedBranch;
   const printPanel=printBranch&&printConfig
@@ -73,11 +73,11 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
         </div>
       </div>
       <div className="qb-studio-branch">
-        <label><span><Store size={14} aria-hidden="true"/> Филиал</span><select value={branch} disabled={!canEdit} onChange={e=>setBranch(e.target.value)}>{(canEdit?qrBuilderBranches:[branch]).map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span><Store size={14} aria-hidden="true"/> {extraMenu?'Меню':'Филиал'}</span><select value={extraMenu?.name||branch} disabled={!canEdit||Boolean(extraMenu)} onChange={e=>setBranch(e.target.value)}>{(canEdit&&!extraMenu?qrBuilderBranches:[extraMenu?.name||branch]).map(x=><option key={x}>{x}</option>)}</select></label>
         <a className="qb-guest-link" href={printConfig?.getUrl?.(branch)||('/qr-menu?branch='+encodeURIComponent(branch))} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
       </div>
     </header>
-    {canEdit ? <BranchBuilder key={branch} branch={branch} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
+    {canEdit ? <BranchBuilder key={branch} branch={branch} extraMenu={extraMenu} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
       <div className="qb-workspace">
         <nav className="qb-studio-nav" aria-label="Конструктор">
           <button type="button" className="qb-nav-button" aria-pressed="true"><ScanLine size={17} aria-hidden="true"/><span>{QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/></button>
@@ -86,7 +86,7 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
       </div>}
   </section>;
 }
-function BranchBuilder({branch,printPanel,printLabel}){
+function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
   const [base,setBase]=useState([]),[oldTags,setOldTags]=useState({});
   const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
@@ -110,6 +110,14 @@ function BranchBuilder({branch,printPanel,printLabel}){
   useEffect(()=>{
     let active=true;
     setLoaded(false);setLoadingMenu(true);setStatus('');
+    if(extraMenu){
+      supabase.rpc('rms_extra_qr_read',{p_branch:branch}).maybeSingle().then(({data,error})=>{
+        if(!active)return;
+        if(error)throw error;
+        setDoc(cleanQrBuilder(data?.document));setRev(data?.revision||0);setLiveRev(data?.live_revision||0);setLoaded(true);setStatus('');
+      }).catch(e=>{if(active)setStatus(errText(e));});
+      return()=>{active=false;};
+    }
     Promise.all([listQrChoices(branch),
       supabase.from('rms_qr_builder_draft').select('revision,document').eq('branch_code',branch).maybeSingle(),
       supabase.from('rms_qr_builder_live').select('revision').eq('branch_code',branch).maybeSingle(),
@@ -122,7 +130,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
       setLoaded(true);setStatus('');
     }).catch(e=>{if(active)setStatus(errText(e));}).finally(()=>{if(active)setLoadingMenu(false);});
     return()=>{active=false;};
-  },[branch]);
+  },[branch,extraMenu?.id]);
   const allCats=useMemo(()=>new Map([...qrBuilderCategorySources(base,doc.items).map(p=>[p.category,qrBuilderText(p.categoryNames,'ru')||localizeCategory(p.category,'ru')||p.category]),...Object.entries(doc.categories).map(([k,x])=>[k,qrBuilderText(x.names,'ru')])]),[base,doc.categories,doc.items]);
   const archivedCategoryIds=useMemo(()=>qrBuilderArchivedCategoryIds(doc,base),[doc,base]);
   const archivedCategories=[...allCats].filter(([id])=>archivedCategoryIds.has(id));
@@ -165,10 +173,11 @@ function BranchBuilder({branch,printPanel,printLabel}){
     if(busy||!loaded)return false;
     setBusy(true);setStatus('');
     try{
-      const {data,error}=await supabase.rpc('rms_qr_builder_save',{p_branch:branch,p_revision:rev,p_document:next,p_publish:publish});
+      const {data,error}=await supabase.rpc(extraMenu?'rms_extra_qr_save':'rms_qr_builder_save',{p_branch:branch,p_revision:rev,p_document:next,p_publish:publish});
       if(error||!Number.isInteger(data))throw error||Error('Сохранение не подтверждено');
       setDoc(next);setRev(data);if(publish)setLiveRev(data);
-      setStatus(publish?'Меню '+branch+' опубликовано.':'Черновик сохранён.');return true;
+      extraMenu?.onSaved?.(Object.keys(next.items||{}).length,publish);
+      setStatus(publish?'Меню '+(extraMenu?.name||branch)+' опубликовано.':'Черновик сохранён.');return true;
     }catch(e){setStatus(errText(e));return false;}finally{setBusy(false);}
   }
   async function saveCategory(e){
@@ -215,7 +224,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
   }
   const [offerEdit,setOfferEdit]=useState(null);
   const o=offerEdit||doc.offer||emptyOffer();
-  const offerProduct=useMemo(()=>qrBuilderOverlay(base,doc,branch).find(p=>p.id===o.product_id&&p.is_available!==false&&!p.is_stopped),[base,doc,branch,o.product_id]);
+  const offerProduct=useMemo(()=>qrBuilderOverlay(base,doc,branch,{allowNew:Boolean(extraMenu)}).find(p=>p.id===o.product_id&&p.is_available!==false&&!p.is_stopped),[base,doc,branch,o.product_id]);
   function updateOffer(patch){setOfferEdit({...o,...patch});}
   async function saveOffer(e){
     e.preventDefault();
@@ -228,10 +237,10 @@ function BranchBuilder({branch,printPanel,printLabel}){
   const [winterEdit,setWinterEdit]=useState(null);
   const [winterCategory,setWinterCategory]=useState('');
   const [winterQuery,setWinterQuery]=useState('');
-  const winterOverlay=useMemo(()=>branch==='BC5'?qrBuilderOverlay(base,doc,branch):[],[base,doc,branch]);
+  const winterOverlay=useMemo(()=>(extraMenu||branch==='BC5')?qrBuilderOverlay(base,doc,branch,{allowNew:Boolean(extraMenu)}):[],[base,doc,branch]);
   const w=winterEdit||winterSloganForm(winterOverlay,doc.winter_featured||cleanWinterFeatured({}));
   const winterById=useMemo(()=>new Map(winterOverlay.map(p=>[p.id,p])),[winterOverlay]);
-  const winterChoices=branch==='BC5'?products.map(p=>{
+  const winterChoices=(extraMenu||branch==='BC5')?products.map(p=>{
     const item=winterById.get(p.id);
     const names=locales.map(l=>item?.menuBuilderCopy?.names?.[l]||item?.snapshotCopy?.[l]?.name||'');
     const issues=[];
@@ -247,7 +256,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
   async function saveWinter(e){
     e.preventDefault();
     const next=cleanWinterFeatured(w.enabled?{...w,restore_classic:false}:w);
-    if(next.enabled&&!qrWinterFeatured(winterOverlay,next,'ru')){
+    if(next.enabled&&!qrWinterFeatured(winterOverlay,next,'ru',[],{allowAnyBranch:Boolean(extraMenu)})){
       setStatus('Выбери видимое и доступное блюдо с фото. Если добавляешь лозунг, максимум 110 символов для каждого языка.');
       return;
     }
@@ -267,7 +276,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {workspaceSections.filter(x=>(x.id!=='winter'||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+        {workspaceSections.filter(x=>(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
           disabled={busy||Boolean(reorder)&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');setTab(id);}}>
           <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}
@@ -344,7 +353,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
         <button type="button" className="small qb-edit-action" onClick={()=>{if(editId===p.id){editorForm.current?.scrollIntoView({block:'start'});editorForm.current?.focus({preventScroll:true});}else openItem(p);}}>Редактировать</button></li>)}</ul>
       {!matching.length&&<p className="qb-empty">Позиции не найдены. Попробуй изменить запрос или выбрать другую категорию.</p>}
       {matching.length>limit&&<button type="button" className="small qb-more" onClick={()=>setLimit(n=>n+35)}>Показать ещё</button>}</>}
-    {loaded&&branch==='BC5'&&tab==='winter'&&<form className="qb-form" onSubmit={saveWinter}>
+    {loaded&&(extraMenu||branch==='BC5')&&tab==='winter'&&<form className="qb-form" onSubmit={saveWinter}>
       <h4>Шапка QR-меню BC5</h4>
       <p>Фото берётся из карточки. Лозунг необязателен: если поле языка пустое, гости увидят фото без лозунга. Без новой настройки остаётся текущая шапка с глинтвейном. Чтобы вернуть классическую шапку, отключи или очисти выбор, сохрани черновик и опубликуй BC5.</p>
       <label><input type="checkbox" checked={w.enabled} disabled={busy} onChange={e=>updateWinter({enabled:e.target.checked,restore_classic:!e.target.checked})}/> Показывать выбранное блюдо</label>

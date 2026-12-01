@@ -1,0 +1,136 @@
+begin;
+create schema rms_qr_extra;
+revoke all on schema rms_qr_extra from public,anon,authenticated;
+create table rms_qr_extra.menus (
+ id uuid primary key default gen_random_uuid(),
+ name text not null check (length(btrim(name)) between 1 and 80),
+ created_at timestamptz not null default now()
+);
+create table rms_qr_extra.docs (
+ branch_id uuid primary key references rms_qr_extra.menus(id),
+ revision integer not null check(revision>0),
+ draft_document jsonb not null,
+ live_revision integer,
+ live_document jsonb,
+ updated_at timestamptz not null default now(),
+ check ((live_revision is null)=(live_document is null))
+);
+alter table rms_qr_extra.menus enable row level security;
+alter table rms_qr_extra.docs enable row level security;
+revoke all on all tables in schema rms_qr_extra from public,anon,authenticated;
+
+create function public.rms_extra_qr_list()
+returns table(id uuid,name text,item_count integer,live boolean)
+stable language sql security definer set search_path='' as $$
+ select m.id,m.name,(select count(*)::integer from jsonb_object_keys(coalesce(d.draft_document->'items','{}'::jsonb))),
+        d.live_revision is not null
+ from rms_qr_extra.menus m left join rms_qr_extra.docs d on d.branch_id=m.id
+ where public.rms_security_is_protected_admin() is true
+ order by m.created_at,m.id
+$$;
+create function public.rms_extra_qr_name(p_branch uuid,p_name text)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare v_id uuid;
+begin
+ if public.rms_security_is_protected_admin() is not true then raise exception 'QR_MENU_FORBIDDEN' using errcode='42501'; end if;
+ if p_name is null or length(btrim(p_name)) not between 1 and 80 or p_name ~ '[[:cntrl:]]' then raise exception 'QR_MENU_NAME_INVALID'; end if;
+ if p_branch is null then
+   insert into rms_qr_extra.menus(name) values(btrim(p_name)) returning id into v_id;
+ else
+   update rms_qr_extra.menus set name=btrim(p_name) where id=p_branch returning id into v_id;
+   if v_id is null then raise exception 'QR_MENU_NOT_FOUND'; end if;
+ end if;
+ return v_id;
+end $$;
+create function public.rms_extra_qr_read(p_branch uuid)
+returns table(revision integer,document jsonb,live_revision integer)
+stable language sql security definer set search_path='' as $$
+ select d.revision,d.draft_document,d.live_revision from rms_qr_extra.docs d
+ where d.branch_id=p_branch and public.rms_security_is_protected_admin() is true
+$$;
+create function public.rms_extra_qr_published(p_branch uuid)
+returns table(revision integer,document jsonb,branch_name text)
+stable language sql security definer set search_path='' as $$
+ select d.live_revision,
+ jsonb_strip_nulls(jsonb_build_object(
+   'items',coalesce((select jsonb_object_agg(key, jsonb_build_object('kind','new','category',value->'category','price_cents',value->'price_cents',
+       'image',value->'image','tags',value->'tags','copy',jsonb_build_object('names',value->'copy'->'names','descriptions',value->'copy'->'descriptions')))
+       from jsonb_each(d.live_document->'items') where value->'hidden' is distinct from 'true'::jsonb),'{}'::jsonb),
+   'categories',coalesce((select jsonb_object_agg(key,jsonb_build_object('names',value->'names')) from jsonb_each(d.live_document->'categories')),'{}'::jsonb),
+   'order',d.live_document->'order','offer',d.live_document->'offer','display_schedule',d.live_document->'display_schedule',
+   'winter_featured',d.live_document->'winter_featured'
+ )),m.name
+ from rms_qr_extra.docs d join rms_qr_extra.menus m on m.id=d.branch_id
+ where d.branch_id=p_branch and d.live_revision is not null
+$$;
+revoke all on function public.rms_extra_qr_list() from public,anon,authenticated;
+grant execute on function public.rms_extra_qr_list() to authenticated;
+revoke all on function public.rms_extra_qr_name(uuid,text) from public,anon,authenticated;
+grant execute on function public.rms_extra_qr_name(uuid,text) to authenticated;
+revoke all on function public.rms_extra_qr_read(uuid) from public,anon,authenticated;
+grant execute on function public.rms_extra_qr_read(uuid) to authenticated;
+revoke all on function public.rms_extra_qr_published(uuid) from public,anon,authenticated;
+grant execute on function public.rms_extra_qr_published(uuid) to authenticated,anon;
+create function public.rms_extra_qr_save(p_branch uuid,p_revision integer,p_document jsonb,p_publish boolean default false)
+returns integer language plpgsql security definer set search_path='' as $$
+declare
+  ver integer;
+  k text; item jsonb;
+begin
+  if p_branch is null or p_revision is null or p_revision < 0 or p_publish is null then
+    raise exception 'QR_BUILDER_INVALID_SCOPE';
+  end if;
+  if public.rms_security_is_protected_admin() is not true or not exists (
+      select 1 from rms_qr_extra.menus m where m.id=p_branch
+  ) then raise exception 'QR_BUILDER_FORBIDDEN' using errcode='42501'; end if;
+  if p_document is null or octet_length(p_document::text)>700000 or jsonb_typeof(p_document) is distinct from 'object'
+    or (p_document - array['items','categories','order','offer','winter_featured','display_schedule','product_facts','archived_source_categories']) <> '{}'::jsonb
+    or jsonb_typeof(p_document->'items') is distinct from 'object' or jsonb_typeof(p_document->'categories') is distinct from 'object'
+  then raise exception 'QR_BUILDER_INVALID_DOCUMENT'; end if;
+
+  for k,item in select key,value from jsonb_each(p_document->'categories') loop
+    if k !~ '^cat:[0-9a-f-]{36}$' or jsonb_typeof(item->'names') is distinct from 'object'
+       or length(btrim(coalesce(item->'names'->>'ru',item->'names'->>'az',item->'names'->>'en',''))) not between 1 and 100 then
+      raise exception 'QR_BUILDER_INVALID_CATEGORY'; end if;
+  end loop;
+  for k,item in select key,value from jsonb_each(p_document->'items') loop
+    if length(k) not between 1 and 180 or k in ('__proto__','constructor','prototype')
+      or jsonb_typeof(item) is distinct from 'object' or coalesce(item->>'kind','') <> 'new'
+      or coalesce(length(item->>'category'),0)>180
+      or coalesce(item->>'image','') !~ '^(https://[^[:space:]]+|/menu/[A-Za-z0-9_.-]+|)$' then
+      raise exception 'QR_BUILDER_INVALID_ITEM'; end if;
+    if (item->>'category') like 'cat:%' and not ((p_document->'categories') ? (item->>'category')) then raise exception 'QR_BUILDER_MISSING_CATEGORY'; end if;
+    if item ? 'tags' and (jsonb_typeof(item->'tags') is distinct from 'array'
+      or not ((item->'tags') <@ '["new","chef","bestseller","sale"]'::jsonb)) then raise exception 'QR_BUILDER_INVALID_TAG'; end if;
+    if item->>'kind'='new' and (k !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(length(item->>'category'),0)<1
+      or coalesce(item->>'price_cents','') !~ '^[0-9]{1,7}$'
+      or length(btrim(coalesce(item->'copy'->'names'->>'ru',item->'copy'->'names'->>'az',item->'copy'->'names'->>'en',''))) not between 1 and 160)
+    then raise exception 'QR_BUILDER_INVALID_NEW_ITEM'; end if;
+  end loop;
+  if p_document->'offer' is distinct from 'null'::jsonb and (jsonb_typeof(p_document->'offer') is distinct from 'object'
+     or coalesce(p_document->'offer'->>'seconds','') !~ '^([3-9]|1[0-2])$'
+     or (p_document->'offer'->>'enabled'='true' and coalesce(length(p_document->'offer'->>'product_id'),0) not between 1 and 180)
+     or jsonb_typeof(p_document->'offer'->'enabled') is distinct from 'boolean'
+     or coalesce(p_document->'offer'->>'image','') !~ '^(https://[^[:space:]]+|/menu/[A-Za-z0-9_.-]+|)$') then
+     raise exception 'QR_BUILDER_INVALID_OFFER';
+  end if;
+
+
+  perform pg_advisory_xact_lock(hashtextextended('rms_extra_qr:' || p_branch::text,0));
+  select revision into ver from rms_qr_extra.docs where branch_id=p_branch;
+  if coalesce(ver,0) <> p_revision then raise exception 'QR_BUILDER_STALE'; end if;
+  ver := p_revision + 1;
+  insert into rms_qr_extra.docs as e (branch_id,revision,draft_document,live_revision,live_document)
+    values (p_branch,ver,p_document,case when p_publish then ver end,case when p_publish then p_document end)
+    on conflict (branch_id) do update set revision=excluded.revision,
+      draft_document=excluded.draft_document, updated_at=now(),
+      live_revision=coalesce(excluded.live_revision,e.live_revision),
+      live_document=coalesce(excluded.live_document,e.live_document);
+  return ver;
+end $$;
+revoke all on function public.rms_extra_qr_save(uuid,integer,jsonb,boolean) from public,anon,authenticated;
+grant execute on function public.rms_extra_qr_save(uuid,integer,jsonb,boolean) to authenticated;
+
+
+commit;

@@ -1,3 +1,4 @@
+import ExtraPublishedQR from './ExtraPublishedQR'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { localizeCategory, localizeProduct } from "./qrMenuTranslations";
@@ -334,6 +335,10 @@ function WifiQr({ ssid, password }) {
 }
 
 export default function QRMenu() {
+  const ids=new URLSearchParams(window.location.search).getAll('extra_menu')
+  return ids.length ? <ExtraPublishedQR id={ids.length===1?ids[0]:''}/> : <StandardQRMenu/>
+}
+function StandardQRMenu() {
   const requestedTheme = new URLSearchParams(window.location.search).get("theme");
   const hasRequestedTheme = ["travertine", "paper", "olive", "graphite"].includes(requestedTheme);
   const [branch, setBranch] = useState("BC1");
