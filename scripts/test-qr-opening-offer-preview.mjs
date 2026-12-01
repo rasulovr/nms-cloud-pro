@@ -44,6 +44,27 @@ try{
  const page=await desktop.newPage();
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(url+'/admin');
+ // Exercise the actual Preview tab before the dedicated offer editor.
+ for(const size of [{width:1450,height:900},{width:390,height:844}]){
+   await page.setViewportSize(size);
+   await page.goto(url+'/admin');
+   const previewShell=page.locator('[data-qr-extra-preview]');
+   const splash=previewShell.getByRole('button',{name:'Закрыть предложение дня'});
+   await splash.waitFor();
+   const frame=await previewShell.boundingBox(), overlay=await splash.boundingBox();
+   assert.ok(Math.abs(overlay.x-frame.x-1)<1);
+   assert.ok(Math.abs(overlay.y-frame.y-1)<1);
+   assert.ok(Math.abs(overlay.width-frame.width+2)<1);
+   assert.ok(overlay.height<=Math.min(size.height,frame.height));
+   assert.equal(await splash.evaluate(x=>getComputedStyle(x).position),'absolute');
+   const nav=page.getByRole('navigation',{name:'Конструктор'});
+   const categories=nav.getByRole('button',{name:'Категории',exact:true});
+   await categories.click({trial:true});
+   if(size.width>400)await splash.click();
+   await splash.waitFor({state:'hidden',timeout:7000});
+   await previewShell.locator('.product-card').first().waitFor();
+ }
+ await page.setViewportSize({width:1450,height:900});
  await page.getByRole('button',{name:'Спецпредложение',exact:true}).click();
  const preview=page.getByRole('region',{name:'Предпросмотр заставки'});
  const stage=preview.locator('.qb-offer-preview-stage');

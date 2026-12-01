@@ -2,3 +2,31 @@
 .app-shell[data-qr-extra-preview] { min-height:0; width:100%; max-width:none; border:1px solid #dce5ee; border-radius:14px; overflow:hidden; padding-bottom:0; }
 html body .app-shell[data-qr-extra-preview] > .bc1-browse-nav { position:static!important; inset:auto!important; margin:0 auto 12px; transform:none!important; width:calc(100% - 24px)!important; }
 .app-shell[data-independent-qr] :is(.brand-mark,.qr-winter-brand) { overflow-wrap:anywhere; }
+
+/* The guest splash is viewport-fixed; the embedded preview owns its own bounds. */
+.app-shell[data-qr-extra-preview]:has(> .qr-day-offer-overlay) {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.app-shell[data-qr-extra-preview] > .qr-day-offer-overlay {
+  position: absolute !important;
+  inset: 0 0 auto !important;
+  width: 100% !important;
+  height: min(100%, 100vh) !important;
+  height: min(100%, 100dvh, 150cqw) !important;
+}
+.app-shell[data-qr-extra-preview] > .qr-day-offer-overlay .qr-day-offer-content {
+  gap: clamp(5px, 2cqw, 10px) !important;
+  padding: clamp(12px, 5cqw, 44px) clamp(10px, 6cqw, 28px) clamp(12px, 5cqw, 42px) !important;
+  overflow-wrap: anywhere;
+}
+.app-shell[data-qr-extra-preview] > .qr-day-offer-overlay .qr-day-offer-content small {
+  font-size: clamp(10px, 3cqw, 15px) !important;
+}
+.app-shell[data-qr-extra-preview] > .qr-day-offer-overlay .qr-day-offer-content strong {
+  font-size: clamp(24px, 9cqw, 76px) !important;
+}
+.app-shell[data-qr-extra-preview] > .qr-day-offer-overlay .qr-day-offer-content em {
+  font-size: clamp(13px, 4cqw, 22px) !important;
+}
