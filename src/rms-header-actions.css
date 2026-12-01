@@ -18,3 +18,13 @@
 .rms-pro-shell .rms-ha-panel .rms-ha-link:hover{background:#e4efff!important}
 .rms-pro-shell .rms-header-actions button:focus-visible{outline:2px solid #386ce1;outline-offset:2px}
 @media(max-width:760px){.rms-pro-shell .rms-header-actions{grid-auto-columns:42px;gap:5px!important}.rms-pro-shell .rms-header-actions .rms-ha-trigger{height:42px;min-height:42px}.rms-ha-label{display:none}}
+.rms-ha-panel{max-height:min(620px,calc(100dvh - 96px));overflow:auto;overscroll-behavior:contain}
+.rms-ha-system{border-bottom:1px solid #dbe4f1;padding-bottom:8px;margin:10px 0}
+.rms-ha-system h4{font-size:13px;margin:0 0 8px}
+.rms-ha-system-list{padding:0;margin:0;list-style:none;display:grid;gap:6px}
+.rms-ha-system-list li{display:grid;gap:3px;padding:8px 9px;border-radius:7px;border-inline-start:3px solid #97abc6;background:#f3f7fb;font-size:12px;line-height:1.4}
+.rms-ha-system-list li[data-severity=warning]{border-color:#ba630b;background:#fff7e6;color:#6d400f}
+.rms-ha-system-list li[data-severity=critical]{border-color:#bd2637;background:#fff0f0;color:#92182b}
+.rms-ha-system-list li[data-severity=success]{border-color:#357d56}
+.rms-ha-system-list small{font-size:11px}
+.rms-ha-unread[data-critical=true]{background:#bd2637}

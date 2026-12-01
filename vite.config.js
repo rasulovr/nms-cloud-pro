@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { rmsSecureAuthTransform } from './build/rms-secure-auth-transform.js'
 
 export default defineConfig({
+  define: { __RMS_DEPLOYED_VERSION__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 8)) },
   plugins: [
     {
       name: 'rms-secure-internal-auth',

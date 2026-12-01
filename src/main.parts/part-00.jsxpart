@@ -1,3 +1,4 @@
+const rmsLoadAdminNotificationSummary = () => supabase.rpc('rms_admin_notification_summary')
 import RmsHeaderActions from './RmsHeaderActions.jsx'
 import RmsLoading, { RmsLoadingGlyph } from './RmsLoading.jsx'
 import {readOverviewProfit, overviewProfitView} from './reports-overview-profit.mjs'
@@ -5172,6 +5173,7 @@ function App() {
   const [permissions, setPermissions] = useState([])
   const [theme, setThemeState] = useState(localStorage.getItem('rms_theme') || localStorage.getItem('nms_theme') || 'classic')
   const [section, setSection] = useState('dashboard')
+  const [backupSettingsRequest, setBackupSettingsRequest] = useState(0)
   const [revenueFocus, setRevenueFocus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [passwordRecovery, setPasswordRecovery] = useState(() => {
@@ -5457,6 +5459,8 @@ function App() {
           </div>
           <RmsHeaderActions key={session?.user?.id} bell={<RmsBellIcon/>} help={<RmsHelpIcon/>} lang={lang} name={userName} initial={userInitial} isAdmin={isAdmin}
             toastEvent={RMS_TOAST_EVENT} onSelect={setSection} onLogout={logout}
+            accountId={session?.user?.id} loadSystemStatus={isAdmin?rmsLoadAdminNotificationSummary:undefined}
+            onBackup={isAdmin?()=>{setBackupSettingsRequest(value=>value+1);setSection('settings')}:undefined}
             links={visibleSections.filter(item=>['dashboard','revenue','reports','settings'].includes(item.id)).map(item=>({id:item.id,label:t(item.key)}))}/>
         </div>
         <div className="rms-pro-content">
@@ -5481,7 +5485,7 @@ function App() {
             <RMSLoyalty />
           </div>
         </div>}
-        {currentCanRead && section === 'settings' && <RmsSectionErrorBoundary resetKey={`settings-${section}`}><Settings session={session} t={t} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} /></RmsSectionErrorBoundary>}
+        {currentCanRead && section === 'settings' && <RmsSectionErrorBoundary resetKey={`settings-${section}`}><Settings backupSettingsRequest={backupSettingsRequest} session={session} t={t} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} /></RmsSectionErrorBoundary>}
         </div>
       </main>
     </div>

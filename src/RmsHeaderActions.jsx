@@ -1,16 +1,82 @@
 import React, {useEffect,useId,useRef,useState} from 'react'
 import './rms-header-actions.css'
+import {backupHealth} from './rmsSystemNotifications.mjs'
 
 const copy = {
   ru:{events:'Уведомления',help:'Помощь',profile:'Профиль',session:'Операции в этой сессии',empty:'В этой сессии пока нет уведомлений.',clear:'Очистить список',close:'Закрыть',settings:'Настройки',logout:'Выйти',user:'Пользователь',role:'Роль',admin:'Администратор',links:'Быстрый переход',success:'Готово',warning:'Внимание',error:'Ошибка',info:'Статус',helpText:'Выбери нужный раздел ниже. В «Выручке» можно выбрать дату и филиал. В «Отчётах» — период и тип отчёта.'},
   az:{events:'Bildirişlər',help:'Kömək',profile:'Profil',session:'Bu sessiyadakı əməliyyatlar',empty:'Bu sessiyada hələ bildiriş yoxdur.',clear:'Siyahını təmizlə',close:'Bağla',settings:'Ayarlar',logout:'Çıxış',user:'İstifadəçi',role:'Rol',admin:'Administrator',links:'Sürətli keçid',success:'Hazır',warning:'Diqqət',error:'Xəta',info:'Status',helpText:'Aşağıdan bölməni seçin. Gəlirdə tarix və filialı, hesabatlarda isə dövrü və hesabat növünü seçə bilərsiniz.'}
 }
+const systemCopy = {
+  ru:{title:'Состояние RMS Pro',critical:'Критично',recommendation:'Рекомендация',backup:'Резервная копия',backupUnknown:'Пока нет подтверждённой полной резервной копии.',backupHealthy:'Последняя подтверждённая копия:',backupOld:'Полная резервная копия не подтверждалась более',backupDays:'дней.',backupTip:'Проверьте, что полная копия сохранена в отдельном защищённом месте и восстанавливается. Скачивание JSON не подтверждает полный бэкап. Раздел: Настройки → Бэкап и очистка данных.',backupAction:'Открыть настройки',login:'Неудачные входы RMS',attempts:'Неудачных попыток в текущих счётчиках за 24 часа:',locks:'Активных блокировок:',loginTip:'Если вы не узнаёте эти попытки, проверьте журнал входов и доступы пользователей.',access:'Изменения пользователей и прав',changes:'Записей об изменениях за 7 дней:',release:'Версия приложения',updated:'Приложение обновлено',loading:'Проверяю состояние системы…',unavailable:'Не удалось проверить состояние системы. Это не означает, что проблем нет.',retry:'Повторить проверку'},
+  az:{title:'RMS Pro sistem vəziyyəti',critical:'Kritik',recommendation:'Tövsiyə',backup:'Ehtiyat nüsxə',backupUnknown:'Təsdiqlənmiş tam ehtiyat nüsxə hələ qeydə alınmayıb.',backupHealthy:'Son təsdiqlənmiş nüsxə:',backupOld:'Tam ehtiyat nüsxə bu müddətdən çoxdur təsdiqlənməyib:',backupDays:'gün.',backupTip:'Tam nüsxənin ayrıca qorunan yerdə saxlanıldığını və bərpa edildiyini yoxlayın. JSON faylının endirilməsi tam nüsxəni təsdiqləmir. Bölmə: Ayarlar → Ehtiyat nüsxə.',backupAction:'Ayarları aç',login:'Uğursuz RMS girişləri',attempts:'24 saat üzrə cari sayğaclarda uğursuz cəhdlər:',locks:'Aktiv bloklamalar:',loginTip:'Cəhdləri tanımırsınızsa, giriş jurnalını və istifadəçi icazələrini yoxlayın.',access:'İstifadəçi və icazə dəyişiklikləri',changes:'7 gün üzrə qeydə alınan dəyişikliklər:',release:'Tətbiq versiyası',updated:'Tətbiq yeniləndi',loading:'Sistem vəziyyəti yoxlanılır…',unavailable:'Sistem vəziyyəti yoxlanmadı. Bu, problemin olmadığını göstərmir.',retry:'Yenidən yoxla'}
+};
+const release = typeof __RMS_DEPLOYED_VERSION__ === 'string' ? __RMS_DEPLOYED_VERSION__ : '';
+const formatTime=(value,lang)=>{
+  const time=Date.parse(value);
+  return Number.isFinite(time)?new Intl.DateTimeFormat(lang==='az'?'az-AZ':'ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'}).format(time):null;
+};
+function SystemNotices({state,lang,onRetry,onBackup,releaseChanged}) {
+  const u=systemCopy[lang==='az'?'az':'ru'], data=state.data;
+  const health=data?backupHealth(data.last_backup_at,data.monitoring_since,Date.parse(data.checked_at)):null;
+  return <section className="rms-ha-system" aria-label={u.title}>
+    <h4>{u.title}</h4>
+    {!data&&<p role="status">{state.error?u.unavailable:u.loading}</p>}
+    {state.error&&<button type="button" className="rms-ha-link" onClick={onRetry}>{u.retry}</button>}
+    {data&&<ul className="rms-ha-system-list">
+      <li data-severity={health.severity}><strong>{u.backup}{health.severity==='critical'?' · '+u.critical:''}</strong>
+        <span>{health.severity==='success'?u.backupHealthy:health.severity==='info'?u.backupUnknown:`${u.backupOld} ${health.severity==='critical'?7:3} ${u.backupDays}`}
+        {health.date&&' '+formatTime(health.date,lang)}</span>
+        {health.severity!=='success'&&<><small>{u.recommendation}: {u.backupTip}</small>
+          {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}</>}
+      </li>
+      <li data-severity={data.internal_attempts?'warning':'info'}><strong>{u.login}</strong>
+        <span>{u.attempts} {data.internal_attempts}. {u.locks} {data.internal_locks}.</span>
+        {!!data.internal_attempts&&<small>{u.loginTip} {formatTime(data.last_failed_at,lang)}</small>}</li>
+      {!!data.access_changes&&<li><strong>{u.access}</strong><span>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</span></li>}
+    </ul>}
+    {release&&<p>{releaseChanged?u.updated:u.release}: <b>{release}</b></p>}
+  </section>;
+}
 const Chevron = () => <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
 
-export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,links=[],onSelect,onLogout,toastEvent}) {
+export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,links=[],onSelect,onLogout,toastEvent,loadSystemStatus,onBackup,accountId}) {
   const ui=copy[lang==='az'?'az':'ru'];
   const [active,setActive]=useState(null),[items,setItems]=useState([]),[readThrough,setReadThrough]=useState(0);
   const box=useRef(null),panel=useRef(null),buttons=useRef({}),sequence=useRef(0),id=useId();
+  const [system,setSystem]=useState({data:null,error:false});
+  const [recheck,setRecheck]=useState(0);
+  useEffect(()=>{
+    if(!loadSystemStatus)return;
+    let alive=true,busy=false;
+    const refresh=async()=>{
+      if(!alive||busy||document.visibilityState==='hidden')return;
+      busy=true;
+      try {
+        const {data,error}=await loadSystemStatus();
+        if(error||!data?.checked_at)throw new Error('Status unavailable');
+        if(alive)setSystem({data,error:false});
+      } catch {
+        if(alive)setSystem({data:null,error:true});
+      } finally {busy=false}
+    };
+    refresh();
+    const timer=setInterval(refresh,180000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
+  },[loadSystemStatus,recheck]);
+  const health=system.data&&backupHealth(system.data.last_backup_at,system.data.monitoring_since,Date.parse(system.data.checked_at));
+  const releaseKey=accountId?'rms-release-seen:'+accountId:'';
+  const [versionUnread,setVersionUnread]=useState(false);
+  const [versionShown,setVersionShown]=useState(false);
+  useEffect(()=>{
+    if(!releaseKey||!release)return;
+    try {
+      const seen=localStorage.getItem(releaseKey);
+      if(!seen)localStorage.setItem(releaseKey,release);
+      else if(seen!==release){setVersionUnread(true);setVersionShown(true)}
+    } catch {}
+  },[releaseKey]);
+  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(!!system.data?.internal_attempts)+Number(versionUnread&&!!loadSystemStatus);
   const displayName=isAdmin?'Admin':name||ui.user;
   const markRead=()=>setReadThrough(sequence.current);
   const unread=items.filter(item=>item.id>readThrough).length;
@@ -34,7 +100,13 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
     return ()=>document.removeEventListener('pointerdown',outside);
   },[active]);
   const close=()=>{setActive(null);buttons.current[active]?.focus();};
-  const toggle=key=>{if(key==='events')markRead();setActive(active===key?null:key)};
+  const toggle=key=>{
+    if(key==='events'){
+      markRead();
+      if(versionUnread&&releaseKey){try{localStorage.setItem(releaseKey,release)}catch{}setVersionUnread(false);}
+    }
+    setActive(active===key?null:key)
+  };
   const go=key=>{close();onSelect(key)};
   return <div ref={box} className="rms-pro-topbar-actions rms-header-actions" onKeyDown={e=>{if(e.key==='Escape'&&active){e.preventDefault();close();}}}>
     {[
@@ -45,12 +117,12 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
       <button key={key} id={id+'-'+key} ref={element=>{buttons.current[key]=element;}} type="button" className="rms-ha-trigger"
         title={label} aria-label={key==='profile'?ui.profile+': '+label:label} aria-controls={active===key?id+'-panel':undefined} aria-expanded={active===key} onClick={()=>toggle(key)}>
         <span className="rms-ha-icon" aria-hidden="true">{icon}</span><span className="rms-ha-label">{label}{key==='profile'&&<Chevron/>}</span>
-        {key==='events'&&unread>0&&active!=='events'&&<span className="rms-ha-unread" aria-hidden="true">{Math.min(unread,20)}</span>}
+        {key==='events'&&active!=='events'&&(activeSignals+unread)>0&&<span className="rms-ha-unread" data-critical={health?.severity==='critical'} aria-hidden="true">{Math.min(activeSignals+unread,20)}</span>}
       </button>
     )}
     {active&&<section id={id+'-panel'} aria-labelledby={id+'-'+active} tabIndex={-1} ref={panel} className="rms-ha-panel">
       <div className="rms-ha-head"><strong>{ui[active]}</strong><button type="button" onClick={close} aria-label={ui.close}>×</button></div>
-      {active==='events'&&<><p>{ui.session}</p>{items.length?<><ol className="rms-ha-history">{items.map(item=><li key={item.id}><b data-type={item.type}>{ui[item.type]}</b><span>{item.message}</span></li>)}</ol>
+      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}<p>{ui.session}</p>{items.length?<><ol className="rms-ha-history">{items.map(item=><li key={item.id}><b data-type={item.type}>{ui[item.type]}</b><span>{item.message}</span></li>)}</ol>
         <button type="button" className="rms-ha-link" onClick={()=>{setItems([]);markRead();panel.current?.focus();}}>{ui.clear}</button></>:<p>{ui.empty}</p>}</>}
       {active==='help'&&<><p>{ui.helpText}</p>{links.length>0&&<nav aria-label={ui.links}>{links.map(link=><button className="rms-ha-link" key={link.id} type="button" onClick={()=>go(link.id)}>{link.label}</button>)}</nav>}</>}
       {active==='profile'&&<><p>{name||displayName} · {ui.role}: {isAdmin?ui.admin:ui.user}</p>
