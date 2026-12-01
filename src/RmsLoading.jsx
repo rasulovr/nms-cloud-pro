@@ -5,8 +5,9 @@ export function RmsLoadingGlyph({ legacy = false } = {}) {
   return <span className={legacy ? 'rms-loading__orbit rms-profitability-spinner' : 'rms-loading__orbit'} aria-hidden="true">
     <svg viewBox="0 0 64 64" fill="none" focusable="false">
       <circle cx="32" cy="32" r="25" className="rms-loading__track" strokeWidth="4"/>
-      <path className="rms-loading__arc" d="M32 7a25 25 0 1 1-25 25" strokeWidth="4" strokeLinecap="round"/>
-      <circle cx="32" cy="32" r="6" className="rms-loading__core"/>
+      <circle cx="32" cy="32" r="25" pathLength="100" className="rms-loading__arc rms-loading__arc--outer" strokeWidth="4" strokeLinecap="round"/>
+      <circle cx="32" cy="32" r="15" className="rms-loading__track" strokeWidth="3"/>
+      <circle cx="32" cy="32" r="15" pathLength="100" className="rms-loading__arc rms-loading__arc--inner" strokeWidth="3.5" strokeLinecap="round"/>
     </svg>
   </span>;
 }
