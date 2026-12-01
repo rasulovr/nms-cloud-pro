@@ -8,6 +8,7 @@ import {tagLabels,tagCodes,tagsForProduct,isNewProduct} from './qrMenuTags.mjs';
 import {emptyQrBuilder,cleanQrBuilder,qrBuilderBranches,qrBuilderLanguages,qrBuilderText,qrBuilderImage,qrBuilderApplyOrder,qrBuilderMoveRow,qrBuilderTransferOrder,qrBuilderOverlay,cleanWinterFeatured,qrWinterFeatured,winterSloganForm,winterSloganLimit} from './qrMenuBuilder.mjs';
 import './QRMenuBuilderAdmin.css';
 import QRPositionPhoto from './QRPositionPhoto';
+import QRMenuCodePrint, { QR_CODE_LABEL } from './QRMenuCodePrint';
 import QROpeningOfferPreview from './QROpeningOfferPreview';
 import QRDisplayScheduleEditor from './QRDisplayScheduleEditor';
 import {qrIsScheduledNovelty} from './qrDisplaySchedule.mjs';
@@ -22,6 +23,7 @@ const workspaceSections=[
   {id:'schedule',label:'Расписание показа',icon:CalendarClock},
   {id:'offer',label:'Спецпредложение',icon:Megaphone},
   {id:'winter',label:'Шапки',icon:Image},
+  {id:'qr-code',label:'QR-код',icon:ScanLine},
 ];
 const blank=()=>({kind:'new',category:'',image:'',price:'',tags:[],names:{},descriptions:{},facts:productFactsForm()});
 const emptyOffer=()=>({enabled:false,product_id:'',image:'',seconds:5,titles:{},descriptions:{}});
@@ -52,8 +54,14 @@ function Localized({label,value,onChange,large=false,limit=160}){
   const Tag=large?'textarea':'input';
   return <div className="qb-languages"><b>{label}</b>{locales.map(lang=><label key={lang}>{lang.toUpperCase()}<Tag aria-label={label+' '+lang.toUpperCase()} maxLength={limit} value={value?.[lang]||''} onChange={e=>onChange({...value,[lang]:e.target.value})}/></label>)}</div>;
 }
-export default function QRMenuBuilderAdmin({initialBranch='BC5'}){
-  const [branch,setBranch]=useState(qrBuilderBranches.includes(initialBranch)?initialBranch:'BC5');
+export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true}){
+  const [branch,setBranch]=useState(()=>canEdit&&qrBuilderBranches.includes(initialBranch)?initialBranch:(printConfig?.selectedBranch?.code||initialBranch));
+  const printBranch=canEdit
+    ? {id:branch,code:branch,name:printConfig?.branchName?.(branch)||branch}
+    : printConfig?.selectedBranch;
+  const printPanel=printBranch&&printConfig
+    ? <QRMenuCodePrint key={branch} branches={[printBranch]} tables={printConfig.tables} getUrl={printConfig.getUrl} lang={printConfig.lang} privatePreview={printConfig.privatePreview}/>
+    : null;
   return <section className="card span-2 qr-builder qb-studio" aria-label="Конструктор QR-меню">
     <header className="qb-studio-head">
       <div className="qb-studio-brand">
@@ -64,14 +72,20 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5'}){
         </div>
       </div>
       <div className="qb-studio-branch">
-        <label><span><Store size={14} aria-hidden="true"/> Филиал</span><select value={branch} onChange={e=>setBranch(e.target.value)}>{qrBuilderBranches.map(x=><option key={x}>{x}</option>)}</select></label>
-        <a className="qb-guest-link" href={'/qr-menu?branch='+encodeURIComponent(branch)} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
+        <label><span><Store size={14} aria-hidden="true"/> Филиал</span><select value={branch} disabled={!canEdit} onChange={e=>setBranch(e.target.value)}>{(canEdit?qrBuilderBranches:[branch]).map(x=><option key={x}>{x}</option>)}</select></label>
+        <a className="qb-guest-link" href={printConfig?.getUrl?.(branch)||('/qr-menu?branch='+encodeURIComponent(branch))} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
       </div>
     </header>
-    <BranchBuilder key={branch} branch={branch}/>
+    {canEdit ? <BranchBuilder key={branch} branch={branch} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
+      <div className="qb-workspace">
+        <nav className="qb-studio-nav" aria-label="Конструктор">
+          <button type="button" className="qb-nav-button" aria-pressed="true"><ScanLine size={17} aria-hidden="true"/><span>{QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/></button>
+        </nav>
+        <div className="qb-content">{printPanel}</div>
+      </div>}
   </section>;
 }
-function BranchBuilder({branch}){
+function BranchBuilder({branch,printPanel,printLabel}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
   const [base,setBase]=useState([]),[oldTags,setOldTags]=useState({});
   const [status,setStatus]=useState('Загрузка…'),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
@@ -250,14 +264,15 @@ function BranchBuilder({branch}){
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {workspaceSections.filter(x=>x.id!=='winter'||branch==='BC5').map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+        {workspaceSections.filter(x=>(x.id!=='winter'||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
           disabled={busy||Boolean(reorder)&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');setTab(id);}}>
-          <Icon size={17} aria-hidden="true"/><span>{label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
+          <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}
         <p>Сохраняй правки в черновик. Гости увидят их только после публикации.</p>
       </nav>
       <div className="qb-content">
         <div role="status" className="qb-status" data-has-message={Boolean(status)}>{status}</div>
+    {tab==='qr-code'&&printPanel}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}
     {loaded&&tab==='categories'&&<><form className="qb-form" onSubmit={saveCategory}><h4>{categoryId?'Редактировать свою категорию':'Новая категория'}</h4>
