@@ -55,8 +55,8 @@ function Localized({label,value,onChange,large=false,limit=160}){
   const Tag=large?'textarea':'input';
   return <div className="qb-languages"><b>{label}</b>{locales.map(lang=><label key={lang}>{lang.toUpperCase()}<Tag aria-label={label+' '+lang.toUpperCase()} maxLength={limit} value={value?.[lang]||''} onChange={e=>onChange({...value,[lang]:e.target.value})}/></label>)}</div>;
 }
-export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true, extraMenu}){
-  const [branch,setBranch]=useState(()=>!extraMenu&&canEdit&&qrBuilderBranches.includes(initialBranch)?initialBranch:(printConfig?.selectedBranch?.code||initialBranch));
+export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true, extraMenu, selectableBranches=qrBuilderBranches}){
+  const [branch,setBranch]=useState(()=>!extraMenu&&canEdit&&selectableBranches.includes(initialBranch)?initialBranch:(printConfig?.selectedBranch?.code||initialBranch));
   const printBranch=canEdit&&!extraMenu
     ? {id:branch,code:branch,name:printConfig?.branchName?.(branch)||branch}
     : printConfig?.selectedBranch;
@@ -73,7 +73,7 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
         </div>
       </div>
       <div className="qb-studio-branch">
-        <label><span><Store size={14} aria-hidden="true"/> {extraMenu?'Меню':'Филиал'}</span><select value={extraMenu?.name||branch} disabled={!canEdit||Boolean(extraMenu)} onChange={e=>setBranch(e.target.value)}>{(canEdit&&!extraMenu?qrBuilderBranches:[extraMenu?.name||branch]).map(x=><option key={x}>{x}</option>)}</select></label>
+        <label><span><Store size={14} aria-hidden="true"/> {extraMenu?'Меню':'Филиал'}</span><select value={extraMenu?.name||branch} disabled={!canEdit||Boolean(extraMenu)} onChange={e=>setBranch(e.target.value)}>{(canEdit&&!extraMenu?selectableBranches:[extraMenu?.name||branch]).map(x=><option key={x}>{x}</option>)}</select></label>
         <a className="qb-guest-link" href={printConfig?.getUrl?.(branch)||('/qr-menu?branch='+encodeURIComponent(branch))} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
       </div>
     </header>

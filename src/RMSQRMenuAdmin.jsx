@@ -13,7 +13,8 @@ import {
   Trash2,
   X,
   Pencil,
-  ArchiveRestore
+  ArchiveRestore,
+  LayoutTemplate
 } from 'lucide-react'
 import { supabase } from './supabase'
 import { localizeProduct } from './qrMenuTranslations'
@@ -29,6 +30,7 @@ const imageBucket = 'qr-menu-images'
 const DEFAULT_QR_BRANCHES = ['BC1', 'BC2', 'BC3', 'BC4', 'BC5', 'Bistro']
 const QR_MENU_BRANCHES = ['BC1', 'BC2', 'BC4', 'BC5']
 const APPROVED_MENU_BRANCH = 'BC1'
+const MANAGED_QR_BRANCHES = QR_MENU_BRANCHES.filter(branchId=>branchId!==APPROVED_MENU_BRANCH)
 const BRANCH_MENU_CONFIG_TABLE = '__QR_BRANCH_MENU_V1__'
 const EXTRA_MENU_TEXT = {
   ru:['Новое QR-меню','Переименовать','Название меню','Сохранить','Отмена','Не удалось загрузить дополнительные меню.','Не удалось сохранить меню.','Повторить'],
@@ -52,18 +54,23 @@ function ExtraDialog({title,onCancel,busy,children}){
     <h4 id="qr-extra-dialog-title">{title}</h4>{children}
   </dialog>
 }
+const STARTER_MENU_TEXT = {
+  ru: {title:'Стартовое меню',hint:'Шаблон на основе BC5',summary:'6 категорий · 14 позиций',details:'Завтраки, закуски, горячие блюда, десерты, кофе и лимонады',copy:'Новое меню создаётся из стартового шаблона. Действующие меню филиалов остаются отдельными.'},
+  az: {title:'Başlanğıc menyu',hint:'BC5 əsasında şablon',summary:'6 kateqoriya · 14 mövqe',details:'Səhər yeməkləri, qəlyanaltılar, isti yeməklər, desertlər, qəhvə və limonadlar',copy:'Yeni menyu şablon əsasında yaradılır. Filialların mövcud menyuları ayrıca qalır.'},
+  en: {title:'Starter menu',hint:'Template based on BC5',summary:'6 categories · 14 items',details:'Breakfast, starters, mains, desserts, coffee and lemonades',copy:'New menus start from the template. Existing branch menus remain independent.'}
+}
 const extraMenuUrl = id => appOrigin()+'/?qr=menu&extra_menu='+encodeURIComponent(id)
 
 const QR_ADMIN_TEXT = {
   ru: {
     title: 'QR Menu', subtitle: 'Филиалы, QR-коды и состав меню на основе подтверждённого каталога.', refresh: 'Обновить', loading: 'Загрузка...',
     tables: 'QR и столы', menu: 'Филиалы и меню', recommendations: 'Рекомендации', ratings: 'Рейтинги', bills: 'Счета / оплаты', ads: 'Реклама', calls: 'Вызовы', cart: 'Shared Cart', status: 'Kitchen Status', info: 'Инфо',
-    branchMenus: 'QR Menu по филиалам', sharedCatalog: 'Эталон: Rashid Behbudova', sharedHint: 'BC1 / Rashid Behbudova — подтверждённый каталог. В меню других филиалов можно добавлять только позиции из этого каталога и удалять их независимо.',
-    connected: 'Подключено', source: 'Эталон', items: 'позиций', manage: 'Управлять', open: 'Открыть меню', copy: 'Копировать ссылку', copied: 'Ссылка скопирована',
-    catalogue: 'Меню выбранного филиала', catalogueHint: 'Название, фото, цена и переводы RU / AZ / EN берутся из подтверждённого QR Menu Rashid Behbudova.',
+    branchMenus: 'QR Menu по филиалам',
+    connected: 'Подключено', items: 'позиций', manage: 'Управлять', open: 'Открыть меню', copy: 'Копировать ссылку', copied: 'Ссылка скопирована',
+    catalogue: 'Меню выбранного филиала', catalogueHint: 'Название, фото, цена и переводы берутся из каталога.',
     allCategories: 'Все категории', allStatuses: 'Все статусы', active: 'Активные', stopped: 'Stop-list', hidden: 'Скрытые', search: 'Поиск по названию, описанию или переводу',
-    addItem: 'Добавить позицию', addFromApproved: 'Добавить из Rashid Behbudova', total: 'В филиале', approved: 'Подтверждено в BC1', availableToAdd: 'Можно добавить', withoutPhoto: 'Без фото', languages: 'Языки', edit: 'Изменить', delete: 'Удалить', removeFromBranch: 'Убрать из филиала', noItems: 'Позиции не найдены.',
-    pickerTitle: 'Подтверждённые позиции Rashid Behbudova', pickerHint: 'Выберите позицию — она сразу появится только в меню выбранного филиала.', allApprovedAdded: 'Все подтверждённые позиции уже добавлены в этот филиал.', masterHint: 'Состав BC1 является эталонным. Добавление и удаление выполняется в меню остальных филиалов.', migrationRequired: 'Настройки филиальных меню временно недоступны.',
+    addItem: 'Добавить позицию', addFromApproved: 'Добавить из каталога', total: 'В филиале', approved: 'В каталоге', availableToAdd: 'Можно добавить', withoutPhoto: 'Без фото', languages: 'Языки', edit: 'Изменить', delete: 'Удалить', removeFromBranch: 'Убрать из филиала', noItems: 'Позиции не найдены.',
+    pickerTitle: 'Позиции из каталога', pickerHint: 'Выберите позицию — она сразу появится только в меню выбранного филиала.', allApprovedAdded: 'Все подтверждённые позиции уже добавлены в этот филиал.', masterHint: 'Действующий каталог.', migrationRequired: 'Настройки филиальных меню временно недоступны.',
     addedToBranch: 'Позиция добавлена в меню филиала', removedFromBranch: 'Позиция удалена из меню филиала', confirmRemove: 'Убрать позицию из меню выбранного филиала?',
     editItem: 'Редактирование позиции', addItemTitle: 'Новая позиция', russianSource: 'Русский · основной', autoTranslation: 'AZ и EN · перевод гостевого меню',
     translationHint: 'Азербайджанский и английский варианты автоматически берутся из подтверждённого словаря QR Menu.', name: 'Название', category: 'Категория', description: 'Описание', price: 'Цена', image: 'Изображение', imageLink: 'Ссылка изображения',
@@ -73,12 +80,12 @@ const QR_ADMIN_TEXT = {
   az: {
     title: 'QR Menu', subtitle: 'Filiallar, QR-kodlar və təsdiqlənmiş kataloq əsasında menyu tərkibi.', refresh: 'Yenilə', loading: 'Yüklənir...',
     tables: 'QR və masalar', menu: 'Filiallar və menyu', recommendations: 'Tövsiyələr', ratings: 'Reytinqlər', bills: 'Hesablar / ödənişlər', ads: 'Reklam', calls: 'Çağırışlar', cart: 'Shared Cart', status: 'Kitchen Status', info: 'Məlumat',
-    branchMenus: 'Filiallar üzrə QR Menu', sharedCatalog: 'Etalon: Rashid Behbudova', sharedHint: 'BC1 / Rashid Behbudova təsdiqlənmiş kataloqdur. Digər filialların menyusuna yalnız bu kataloqdakı mövqeləri əlavə etmək və onları ayrıca silmək olar.',
-    connected: 'Qoşulub', source: 'Etalon', items: 'mövqe', manage: 'İdarə et', open: 'Menyunu aç', copy: 'Linki köçür', copied: 'Link köçürüldü',
-    catalogue: 'Seçilmiş filialın menyusu', catalogueHint: 'Ad, foto, qiymət və RU / AZ / EN tərcümələri Rashid Behbudova-nın təsdiqlənmiş QR Menu-sundan götürülür.',
+    branchMenus: 'Filiallar üzrə QR Menu',
+    connected: 'Qoşulub', items: 'mövqe', manage: 'İdarə et', open: 'Menyunu aç', copy: 'Linki köçür', copied: 'Link köçürüldü',
+    catalogue: 'Seçilmiş filialın menyusu', catalogueHint: 'Ad, foto, qiymət və tərcümələr kataloqdan götürülür.',
     allCategories: 'Bütün kateqoriyalar', allStatuses: 'Bütün statuslar', active: 'Aktiv', stopped: 'Stop-list', hidden: 'Gizli', search: 'Ad, təsvir və ya tərcümə üzrə axtarış',
-    addItem: 'Mövqe əlavə et', addFromApproved: 'Rashid Behbudova-dan əlavə et', total: 'Filialda', approved: 'BC1-də təsdiqlənib', availableToAdd: 'Əlavə etmək olar', withoutPhoto: 'Fotosuz', languages: 'Dillər', edit: 'Dəyiş', delete: 'Sil', removeFromBranch: 'Filialdan sil', noItems: 'Mövqe tapılmadı.',
-    pickerTitle: 'Rashid Behbudova-nın təsdiqlənmiş mövqeləri', pickerHint: 'Mövqeni seçin — o, dərhal yalnız seçilmiş filialın menyusuna əlavə olunacaq.', allApprovedAdded: 'Bütün təsdiqlənmiş mövqelər artıq bu filiala əlavə edilib.', masterHint: 'BC1-in tərkibi etalondur. Əlavə etmə və silmə digər filialların menyusunda aparılır.', migrationRequired: 'Filial menyusu sazlamaları müvəqqəti əlçatan deyil.',
+    addItem: 'Mövqe əlavə et', addFromApproved: 'Kataloqdan əlavə et', total: 'Filialda', approved: 'Kataloqda', availableToAdd: 'Əlavə etmək olar', withoutPhoto: 'Fotosuz', languages: 'Dillər', edit: 'Dəyiş', delete: 'Sil', removeFromBranch: 'Filialdan sil', noItems: 'Mövqe tapılmadı.',
+    pickerTitle: 'Kataloqdakı mövqelər', pickerHint: 'Mövqeni seçin — o, dərhal yalnız seçilmiş filialın menyusuna əlavə olunacaq.', allApprovedAdded: 'Bütün təsdiqlənmiş mövqelər artıq bu filiala əlavə edilib.', masterHint: 'BC1-in tərkibi etalondur. Əlavə etmə və silmə digər filialların menyusunda aparılır.', migrationRequired: 'Filial menyusu sazlamaları müvəqqəti əlçatan deyil.',
     addedToBranch: 'Mövqe filialın menyusuna əlavə edildi', removedFromBranch: 'Mövqe filialın menyusundan silindi', confirmRemove: 'Mövqe seçilmiş filialın menyusundan silinsin?',
     editItem: 'Mövqenin redaktəsi', addItemTitle: 'Yeni mövqe', russianSource: 'Rus dili · əsas', autoTranslation: 'AZ və EN · qonaq menyusunun tərcüməsi',
     translationHint: 'Azərbaycan və ingilis variantları QR Menu-nun təsdiqlənmiş lüğətindən avtomatik götürülür.', name: 'Ad', category: 'Kateqoriya', description: 'Təsvir', price: 'Qiymət', image: 'Şəkil', imageLink: 'Şəkil linki',
@@ -88,12 +95,12 @@ const QR_ADMIN_TEXT = {
   en: {
     title: 'QR Menu', subtitle: 'Branches, QR codes and branch menus based on the approved catalogue.', refresh: 'Refresh', loading: 'Loading...',
     tables: 'QR & tables', menu: 'Branches & menu', recommendations: 'Recommendations', ratings: 'Ratings', bills: 'Bills / payments', ads: 'Advertising', calls: 'Calls', cart: 'Shared Cart', status: 'Kitchen Status', info: 'Info',
-    branchMenus: 'QR Menu by branch', sharedCatalog: 'Source: Rashid Behbudova', sharedHint: 'BC1 / Rashid Behbudova is the approved catalogue. Other branches may add only items from this catalogue and remove them independently.',
-    connected: 'Connected', source: 'Source', items: 'items', manage: 'Manage', open: 'Open menu', copy: 'Copy link', copied: 'Link copied',
-    catalogue: 'Selected branch menu', catalogueHint: 'Names, photos, prices and RU / AZ / EN translations come from the approved Rashid Behbudova QR Menu.',
+    branchMenus: 'QR Menu by branch',
+    connected: 'Connected', items: 'items', manage: 'Manage', open: 'Open menu', copy: 'Copy link', copied: 'Link copied',
+    catalogue: 'Selected branch menu', catalogueHint: 'Names, photos, prices and translations come from the catalogue.',
     allCategories: 'All categories', allStatuses: 'All statuses', active: 'Active', stopped: 'Stop list', hidden: 'Hidden', search: 'Search by name, description or translation',
-    addItem: 'Add item', addFromApproved: 'Add from Rashid Behbudova', total: 'In branch', approved: 'Approved in BC1', availableToAdd: 'Available to add', withoutPhoto: 'Without photo', languages: 'Languages', edit: 'Edit', delete: 'Delete', removeFromBranch: 'Remove from branch', noItems: 'No items found.',
-    pickerTitle: 'Approved Rashid Behbudova items', pickerHint: 'Select an item and it will be added immediately to this branch only.', allApprovedAdded: 'All approved items are already included in this branch.', masterHint: 'BC1 is the source catalogue. Add and remove items in the other branch menus.', migrationRequired: 'Branch-menu settings are temporarily unavailable.',
+    addItem: 'Add item', addFromApproved: 'Add from catalogue', total: 'In branch', approved: 'In the catalogue', availableToAdd: 'Available to add', withoutPhoto: 'Without photo', languages: 'Languages', edit: 'Edit', delete: 'Delete', removeFromBranch: 'Remove from branch', noItems: 'No items found.',
+    pickerTitle: 'Catalogue items', pickerHint: 'Select an item and it will be added immediately to this branch only.', allApprovedAdded: 'All approved items are already included in this branch.', masterHint: 'Current catalogue.', migrationRequired: 'Branch-menu settings are temporarily unavailable.',
     addedToBranch: 'Item added to the branch menu', removedFromBranch: 'Item removed from the branch menu', confirmRemove: 'Remove this item from the selected branch menu?',
     editItem: 'Edit item', addItemTitle: 'New item', russianSource: 'Russian · source', autoTranslation: 'AZ & EN · guest-menu translations',
     translationHint: 'Azerbaijani and English copy is taken automatically from the approved QR Menu dictionary.', name: 'Name', category: 'Category', description: 'Description', price: 'Price', image: 'Image', imageLink: 'Image URL',
@@ -183,6 +190,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
   const [createMenu,renameMenu,menuName,saveMenu,cancelMenu,listExtraError,saveExtraError,retryExtra]=EXTRA_MENU_TEXT[adminLanguage]
   const archiveUi=EXTRA_ARCHIVE_TEXT[adminLanguage]
+  const starterUi=STARTER_MENU_TEXT[adminLanguage]
+  const [branchMenuNames,setBranchMenuNames]=useState({})
   const [extraRows,setExtraRows]=useState([])
   const [archiveIntent,setArchiveIntent]=useState(null)
   const [archiveError,setArchiveError]=useState('')
@@ -226,16 +235,28 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   function editExtra(row=null){
     setExtraError('');setArchiveError('');setExtraForm({id:row?.id??null,name:row?.name??''})
   }
+  function editBranchName(branch){
+    setExtraError('');setArchiveError('');setExtraForm({id:branch,branch,name:branchMenuDisplayName(branch)})
+  }
   async function submitExtra(e){
     e.preventDefault()
     const name=extraForm?.name.trim()
     if(!canManageTags||extraBusy||!name||name.length>80)return
     setExtraBusy(true);setExtraError('')
     try{
-      const {data:id,error}=await supabase.rpc('rms_extra_qr_name',{p_branch:extraForm.id,p_name:name})
-      if(error||!id)throw error||new Error('Missing menu id')
-      setExtraRows(rows=>extraForm.id?rows.map(row=>row.id===id?{...row,name}:row):[...rows,{id,name,item_count:0,live:false}])
-      if(!extraForm.id){setSelectedMenuBranch(null);setExtraSelected(id)}
+      if(extraForm.branch){
+        const {data,error}=await supabase.rpc('rms_qr_branch_menu_name',{p_branch:extraForm.branch,p_name:name})
+        if(error||!data)throw error||new Error('Missing menu name')
+        setBranchMenuNames(old=>({...old,[extraForm.branch]:data}))
+        if(info.branch_id===extraForm.branch)setInfoBranchName(data)
+      }else{
+        const {data:id,error}=extraForm.id
+          ?await supabase.rpc('rms_extra_qr_name',{p_branch:extraForm.id,p_name:name})
+          :await supabase.rpc('rms_extra_qr_create_from_bc5',{p_name:name})
+        if(error||!id)throw error||new Error('Missing menu id')
+        setExtraRows(rows=>extraForm.id?rows.map(row=>row.id===id?{...row,name}:row):[...rows.filter(row=>row.id!==id),{id,name,item_count:14,live:false}])
+        if(!extraForm.id){setSelectedMenuBranch(null);setExtraSelected(id)}
+      }
       setExtraForm(null)
     }catch{setExtraError(saveExtraError)}finally{setExtraBusy(false)}
   }
@@ -416,22 +437,6 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       })
   }
 
-  function branchMenuRowsFromLinks(links) {
-    return QR_MENU_BRANCHES
-      .filter(branchId => branchId !== APPROVED_MENU_BRANCH)
-      .map(branchId => {
-        const ids = links
-          .filter(link => String(link.branch_code || '').toUpperCase() === branchId)
-          .map(link => String(link.menu_item_id))
-        return {
-          branch_id: branchId,
-          table_number: BRANCH_MENU_CONFIG_TABLE,
-          qr_code_url: JSON.stringify({ version: 1, source_branch: APPROVED_MENU_BRANCH, ids }),
-          is_active: false
-        }
-      })
-  }
-
   async function loadBranchMenuLinks(approvedProducts = []) {
     const { data, error } = await supabase
       .from('rms_qr_tables')
@@ -446,15 +451,24 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     }
 
     setBranchMenuReady(true)
+    setBranchMenuNames(Object.fromEntries((data||[]).map(row=>[row.branch_id,String(parseBranchMenuConfig(row.qr_code_url).branch_name||'').trim()]).filter(([,name])=>name)))
     setBranchMenuLinks(linksFromBranchMenuRows(data || [], approvedProducts))
   }
 
   async function saveBranchMenuLinks(nextLinks) {
-    const { error } = await supabase
-      .from('rms_qr_tables')
-      .upsert(branchMenuRowsFromLinks(nextLinks), { onConflict: 'branch_id,table_number' })
-    if (error) return error
-
+    const branchId=selectedMenuBranch
+    if(!MANAGED_QR_BRANCHES.includes(branchId))return new Error('Menu not selected')
+    const {data,error:readError}=await supabase.from('rms_qr_tables').select('qr_code_url')
+      .eq('branch_id',branchId).eq('table_number',BRANCH_MENU_CONFIG_TABLE).maybeSingle()
+    if(readError)return readError
+    const config=parseBranchMenuConfig(data?.qr_code_url)
+    const ids=nextLinks.filter(link=>String(link.branch_code||'').toUpperCase()===branchId).map(link=>String(link.menu_item_id))
+    const {error}=await supabase.from('rms_qr_tables').upsert({
+      branch_id:branchId,table_number:BRANCH_MENU_CONFIG_TABLE,
+      qr_code_url:JSON.stringify({...config,version:config.version||1,source_branch:config.source_branch||APPROVED_MENU_BRANCH,ids}),
+      is_active:false
+    },{onConflict:'branch_id,table_number'})
+    if(error)return error
     setBranchMenuReady(true)
     setBranchMenuLinks(nextLinks)
     return null
@@ -594,6 +608,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     if (String(branchId).toUpperCase() === APPROVED_MENU_BRANCH) return 'Barista&Chef R. Behbudov'
     return `${ui.branchPrefix} · ${branchId}`
   }
+
+  const branchMenuDisplayName=branchId=>branchMenuNames[branchId]||branchDisplayName(branchId)
 
   function branchItemCount(branchId) {
     if (String(branchId) === String(selectedMenuBranch) && activeBranchProducts) return activeBranchProducts.length
@@ -807,6 +823,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       qr_code_url: JSON.stringify({ ...config, version: 2, branch_name: String(infoBranchName || info.branch_id).trim() || info.branch_id, background_theme: backgroundTheme, special_offer: { ...defaultSpecialOffer, ...specialOffer, enabled: Boolean(specialOffer.enabled) } }),
       is_active: false
     }, { onConflict: 'branch_id,table_number' })
+    if(!configError)setBranchMenuNames(names=>({...names,[info.branch_id]:String(infoBranchName||info.branch_id).trim()||info.branch_id}))
     setMsg(configError ? configError.message : 'Информация QR Menu сохранена')
   }
 
@@ -1063,9 +1080,9 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
             <div className="card span-2 qr-branch-menu-card">
               <div className="qr-admin-card-head">
                 <div>
-                  <span className="qr-admin-eyebrow"><Store size={14} /> {ui.sharedCatalog}</span>
+                  <span className="qr-admin-eyebrow"><Store size={14} /> QR MENU</span>
                   <h3>{ui.branchMenus}</h3>
-                  <p>{ui.sharedHint}</p>
+                  <p>{starterUi.copy}</p>
                 </div>
                 <div className="qr-language-badge"><Languages size={16} /><b>RU</b><span>·</span><b>AZ</b><span>·</span><b>EN</b></div>
               </div>
@@ -1092,23 +1109,30 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
               {canManageTags&&!archiveIntent&&archiveError&&<p role="alert">{archiveError}</p>}
               {canManageTags&&extraListError&&<p role="alert">{listExtraError} <button type="button" onClick={()=>loadExtras()}>{retryExtra}</button></p>}
               <div className="qr-branch-grid">
-                {QR_MENU_BRANCHES.map(branchId => (
+                {canManageTags&&<article className="qr-branch-card qr-starter-card" aria-label={starterUi.title}>
+                  <div className="qr-branch-card-top"><div className="qr-branch-code"><LayoutTemplate size={16}/><b>{starterUi.title}</b></div></div>
+                  <div className="qr-starter-layout"><div><h4>{starterUi.hint}</h4><p>{starterUi.summary}</p></div>
+                    <button type="button" className="qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={22} aria-hidden="true"/></button>
+                  </div>
+                  <small>{starterUi.details}</small>
+                </article>}
+                {MANAGED_QR_BRANCHES.map(branchId => (
                   <article className={`qr-branch-card ${selectedMenuBranch === branchId ? 'selected' : ''}`} key={branchId}>
                     <div className="qr-branch-card-top">
                       <div className="qr-branch-code"><Store size={16} /><b>{branchId}</b></div>
-                      <span className={`qr-status-chip ${branchId === APPROVED_MENU_BRANCH ? 'source' : ''}`}><Check size={13} /> {branchId === APPROVED_MENU_BRANCH ? ui.source : ui.connected}</span>
+                      <span className="qr-status-chip"><Check size={13} /> {ui.connected}</span>
                     </div>
                     <div className="qr-branch-card-main">
                       <img src={qrImageUrl(branchId)} alt={`QR ${branchId}`} />
                       <div>
-                        <h4>{branchDisplayName(branchId)}</h4>
+                        <h4>{branchMenuDisplayName(branchId)}</h4>
                         <p>{branchItemCount(branchId)} {ui.items}</p>
                         <small>RU · AZ · EN</small>
                       </div>
-                      {canManageTags&&branchId===APPROVED_MENU_BRANCH&&<button type="button" className="qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={22} aria-hidden="true"/></button>}
                     </div>
                     <div className="qr-branch-actions">
                       <button type="button" className="qr-branch-manage" aria-expanded={selectedMenuBranch === branchId} onClick={() => {setExtraSelected(null);manageBranchMenu(branchId)}}>{ui.manage}</button>
+                      {canManageTags&&<button type="button" disabled={extraBusy} onClick={()=>editBranchName(branchId)} title={renameMenu} aria-label={renameMenu+': '+branchMenuDisplayName(branchId)}><Pencil size={18}/></button>}
                       <a href={qrUrl(branchId)} target="_blank" rel="noreferrer" title={ui.open}><ExternalLink size={16} /></a>
                       <button type="button" onClick={() => copyBranchUrl(branchId)} title={ui.copy}><Copy size={16} /></button>
                     </div>
@@ -1122,7 +1146,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                     <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
                     <button type="button" disabled={extraBusy} onClick={()=>editExtra(row)} title={renameMenu} aria-label={renameMenu+': '+row.name}><Pencil size={16}/></button>
                     <a href={extraMenuUrl(row.id)} target="_blank" rel="noreferrer" title={ui.open} aria-label={ui.open+': '+row.name}><ExternalLink size={16}/></a>
-                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={16}/></button>
+                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={22} aria-hidden="true"/><span>{archiveUi.confirm}</span></button>
                   </div>}
                 </article>)}
               </div>
@@ -1132,9 +1156,9 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   selectedBranch:{id:activeExtra.id,code:activeExtra.id,name:activeExtra.name},tables:[],getUrl:()=>extraMenuUrl(activeExtra.id),lang:adminLanguage
 }}/>}
 {selectedMenuBranch && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch}
-  canEdit={canManageTags} printConfig={{
-    selectedBranch: { id: selectedMenuBranch, code: selectedMenuBranch, name: branchDisplayName(selectedMenuBranch) },
-    branchName: branchDisplayName, tables, getUrl: qrUrl, lang: adminLanguage
+  canEdit={canManageTags} selectableBranches={MANAGED_QR_BRANCHES} printConfig={{
+    selectedBranch: { id: selectedMenuBranch, code: selectedMenuBranch, name: branchMenuDisplayName(selectedMenuBranch) },
+    branchName: branchMenuDisplayName, tables, getUrl: qrUrl, lang: adminLanguage
   }} />}
 
 
