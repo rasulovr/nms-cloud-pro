@@ -90,7 +90,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
   const [base,setBase]=useState([]),[oldTags,setOldTags]=useState({});
   const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
-  const [loadingMenu,setLoadingMenu]=useState(true);
+  const [loadingMenu,setLoadingMenu]=useState(true),[loadAttempt,setLoadAttempt]=useState(0);
   const [scheduleCategory,setScheduleCategory]=useState('');
   const [tab,setTab]=useState('items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
@@ -111,12 +111,15 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
     let active=true;
     setLoaded(false);setLoadingMenu(true);setStatus('');
     if(extraMenu){
-      supabase.rpc('rms_extra_qr_read',{p_branch:branch}).maybeSingle().then(({data,error})=>{
+      const request = new AbortController();
+      const timeout = setTimeout(()=>request.abort(),12000);
+      supabase.rpc('rms_extra_qr_read',{p_branch:branch}).abortSignal(request.signal).maybeSingle().then(({data,error})=>{
         if(!active)return;
         if(error)throw error;
         setDoc(cleanQrBuilder(data?.document));setRev(data?.revision||0);setLiveRev(data?.live_revision||0);setLoaded(true);setStatus('');
-      }).catch(e=>{if(active)setStatus(errText(e));});
-      return()=>{active=false;};
+      }).catch(e=>{if(active)setStatus(request.signal.aborted?'Загрузка заняла слишком много времени. Попробуй ещё раз.':errText(e));})
+        .finally(()=>{clearTimeout(timeout);if(active)setLoadingMenu(false);});
+      return()=>{active=false;clearTimeout(timeout);request.abort();};
     }
     Promise.all([listQrChoices(branch),
       supabase.from('rms_qr_builder_draft').select('revision,document').eq('branch_code',branch).maybeSingle(),
@@ -130,7 +133,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
       setLoaded(true);setStatus('');
     }).catch(e=>{if(active)setStatus(errText(e));}).finally(()=>{if(active)setLoadingMenu(false);});
     return()=>{active=false;};
-  },[branch,extraMenu?.id]);
+  },[branch,extraMenu?.id,loadAttempt]);
   const allCats=useMemo(()=>new Map([...qrBuilderCategorySources(base,doc.items).map(p=>[p.category,qrBuilderText(p.categoryNames,'ru')||localizeCategory(p.category,'ru')||p.category]),...Object.entries(doc.categories).map(([k,x])=>[k,qrBuilderText(x.names,'ru')])]),[base,doc.categories,doc.items]);
   const archivedCategoryIds=useMemo(()=>qrBuilderArchivedCategoryIds(doc,base),[doc,base]);
   const archivedCategories=[...allCats].filter(([id])=>archivedCategoryIds.has(id));
@@ -263,7 +266,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
     if(await write({...doc,winter_featured:next}))setWinterEdit(null);
   }
   const pendingRevision=rev!==liveRev;
-  const stateLabel=!loaded?'Меню не загружено':pendingRevision?'Есть неопубликованный черновик':!rev?'Действующее меню без изменений':'Опубликовано';
+  const stateLabel=!loaded?'Меню не загружено':pendingRevision?'Есть неопубликованный черновик':!rev?(extraMenu?'Новое меню · не опубликовано':'Действующее меню без изменений'):'Опубликовано';
   return <>
     <div className="qb-command-bar">
       <div className="qb-command-info">
@@ -271,7 +274,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
         {loaded&&<span className="qb-command-count">{products.length} поз. · {cats.size} кат.</span>}
       </div>
       <button type="button" className="small primary qb-publish" disabled={!loaded||busy||Boolean(reorder)||Boolean(pendingDelete)||!pendingRevision} onClick={()=>write(doc,true)}>
-        <CloudUpload size={17} aria-hidden="true"/> Опубликовать {branch}
+        <CloudUpload size={17} aria-hidden="true"/> Опубликовать {extraMenu?.name||branch}
       </button>
     </div>
     <div className="qb-workspace">
@@ -285,6 +288,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
       <div className="qb-content">
         <div role={!loaded&&status?'alert':'status'} className="qb-status" data-has-message={Boolean(status)}>{status}</div>
         {loadingMenu&&<RmsLoading label="Загрузка меню…"/>}
+        {extraMenu&&!loaded&&!loadingMenu&&<button type="button" className="small" onClick={()=>setLoadAttempt(n=>n+1)}>Повторить загрузку</button>}
     {tab==='qr-code'&&printPanel}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}

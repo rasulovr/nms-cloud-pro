@@ -12,7 +12,8 @@ import {
   Store,
   Trash2,
   X,
-  Pencil
+  Pencil,
+  ArchiveRestore
 } from 'lucide-react'
 import { supabase } from './supabase'
 import { localizeProduct } from './qrMenuTranslations'
@@ -33,6 +34,23 @@ const EXTRA_MENU_TEXT = {
   ru:['Новое QR-меню','Переименовать','Название меню','Сохранить','Отмена','Не удалось загрузить дополнительные меню.','Не удалось сохранить меню.','Повторить'],
   az:['Yeni QR menyu','Adını dəyiş','Menyunun adı','Yadda saxla','Ləğv et','Əlavə menyular yüklənmədi.','Menyu yadda saxlanılmadı.','Yenidən yoxla'],
   en:['New QR menu','Rename','Menu name','Save','Cancel','Could not load additional menus.','Could not save this menu.','Retry']
+}
+const EXTRA_ARCHIVE_TEXT = {
+  ru: {remove:'Удалить меню',confirm:'Удалить',restore:'Восстановить',archived:'Архив',until:'Удалится',hint:'Меню сразу станет недоступно по QR-коду. Его можно восстановить в течение 30 дней, затем оно удалится автоматически.',error:'Не удалось изменить статус меню. Обнови список и попробуй снова.'},
+  az: {remove:'Menyunu sil',confirm:'Sil',restore:'Bərpa et',archived:'Arxiv',until:'Silinəcək',hint:'Menyu dərhal QR kodla əlçatmaz olacaq. 30 gün ərzində bərpa edilə bilər, sonra avtomatik silinəcək.',error:'Menyu statusu dəyişdirilmədi. Siyahını yeniləyib yenidən yoxla.'},
+  en: {remove:'Delete menu',confirm:'Delete',restore:'Restore',archived:'Archived',until:'Deletes on',hint:'The QR link stops working immediately. You can restore the menu for 30 days before it is automatically deleted.',error:'Could not update menu status. Refresh the list and retry.'}
+}
+const archiveDate = (date,lang) => new Intl.DateTimeFormat(lang==='az'?'az-AZ':lang==='en'?'en-GB':'ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Baku'}).format(new Date(date))
+function ExtraDialog({title,onCancel,busy,children}){
+  const dialog=useRef(null)
+  useEffect(()=>{
+    const node=dialog.current
+    if(node&&!node.open)node.showModal()
+    return()=>{if(node?.open)node.close()}
+  },[])
+  return <dialog ref={dialog} className="qr-extra-dialog" aria-labelledby="qr-extra-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)onCancel()}}>
+    <h4 id="qr-extra-dialog-title">{title}</h4>{children}
+  </dialog>
 }
 const extraMenuUrl = id => appOrigin()+'/?qr=menu&extra_menu='+encodeURIComponent(id)
 
@@ -164,7 +182,11 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   }, [])
 
   const [createMenu,renameMenu,menuName,saveMenu,cancelMenu,listExtraError,saveExtraError,retryExtra]=EXTRA_MENU_TEXT[adminLanguage]
+  const archiveUi=EXTRA_ARCHIVE_TEXT[adminLanguage]
   const [extraRows,setExtraRows]=useState([])
+  const [archiveIntent,setArchiveIntent]=useState(null)
+  const [archiveError,setArchiveError]=useState('')
+  const [archiveClock,setArchiveClock]=useState(()=>Date.now())
   const [extraSelected,setExtraSelected]=useState(null)
   const [extraForm,setExtraForm]=useState(null)
   const [extraBusy,setExtraBusy]=useState(false)
@@ -173,19 +195,36 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   useEffect(()=>{
     let active=true
     if(canManageTags)void loadExtras(()=>active)
-    else {setExtraRows([]);setExtraSelected(null);setExtraForm(null)}
+    else {setExtraRows([]);setExtraSelected(null);setExtraForm(null);setArchiveIntent(null);setArchiveError('')}
     return()=>{active=false}
   },[canManageTags])
+  useEffect(()=>{
+    if(!extraRows.some(row=>row.purge_at))return
+    const timer=window.setInterval(()=>setArchiveClock(Date.now()),30000)
+    return()=>window.clearInterval(timer)
+  },[extraRows])
   async function loadExtras(isActive=()=>true){
     try{
-      const {data,error}=await supabase.rpc('rms_extra_qr_list')
+      const {data,error}=await supabase.rpc('rms_extra_qr_list_v2')
       if(error)throw error
       if(isActive()){setExtraRows(data||[]);setExtraListError(false)}
     }catch{if(isActive())setExtraListError(true)}
   }
-  const activeExtra=extraRows.find(row=>row.id===extraSelected)
+  const visibleExtraRows=extraRows.filter(row=>!row.purge_at||Date.parse(row.purge_at)>archiveClock)
+  const activeExtra=visibleExtraRows.find(row=>row.id===extraSelected&&!row.purge_at)
+  async function setExtraArchived(row,archived){
+    if(!canManageTags||extraBusy)return
+    setExtraBusy(true);setArchiveError('')
+    try{
+      const {data,error}=await supabase.rpc('rms_extra_qr_set_archived',{p_branch:row.id,p_archived:archived})
+      if(error||(archived&&!data))throw error||new Error('Missing archive deadline')
+      setExtraRows(rows=>rows.map(r=>r.id===row.id?{...r,purge_at:archived?data:null}:r))
+      if(archived&&extraSelected===row.id)setExtraSelected(null)
+      setArchiveIntent(null)
+    }catch{setArchiveError(archiveUi.error)}finally{setExtraBusy(false)}
+  }
   function editExtra(row=null){
-    setExtraError('');setExtraForm({id:row?.id??null,name:row?.name??''})
+    setExtraError('');setArchiveError('');setExtraForm({id:row?.id??null,name:row?.name??''})
   }
   async function submitExtra(e){
     e.preventDefault()
@@ -1031,12 +1070,26 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                 <div className="qr-language-badge"><Languages size={16} /><b>RU</b><span>·</span><b>AZ</b><span>·</span><b>EN</b></div>
               </div>
 
-              {canManageTags&&extraForm&&<form id="qr-extra-menu-form" className="qr-extra-form" onSubmit={submitExtra}>
-                <label>{menuName}<input autoFocus value={extraForm.name} onChange={e=>setExtraForm({...extraForm,name:e.target.value})} maxLength={80} disabled={extraBusy} required/></label>
-                <button type="submit" className="qr-branch-manage" disabled={extraBusy||!extraForm.name.trim()}>{extraForm.id?saveMenu:createMenu}</button>
-                <button type="button" className="qr-icon-button" disabled={extraBusy} onClick={()=>setExtraForm(null)}>{cancelMenu}</button>
-                {extraError&&<p role="alert">{extraError}</p>}
-              </form>}
+              {canManageTags&&extraForm&&<ExtraDialog title={extraForm.id?renameMenu:createMenu} onCancel={()=>setExtraForm(null)} busy={extraBusy}>
+                <form id="qr-extra-menu-form" className="qr-extra-form" onSubmit={submitExtra}>
+                  <label className="qr-extra-label" htmlFor="qr-extra-menu-name">{menuName}</label>
+                  <div className="qr-extra-controls">
+                    <input id="qr-extra-menu-name" autoFocus value={extraForm.name} onChange={e=>setExtraForm({...extraForm,name:e.target.value})} maxLength={80} disabled={extraBusy} required/>
+                    <button type="submit" className="qr-extra-primary" disabled={extraBusy||!extraForm.name.trim()}>{extraForm.id?saveMenu:createMenu}</button>
+                    <button type="button" disabled={extraBusy} onClick={()=>setExtraForm(null)}>{cancelMenu}</button>
+                  </div>
+                  {extraError&&<p role="alert">{extraError}</p>}
+                </form>
+              </ExtraDialog>}
+              {canManageTags&&archiveIntent&&<ExtraDialog title={archiveUi.remove+' «'+archiveIntent.name+'»?'} onCancel={()=>setArchiveIntent(null)} busy={extraBusy}>
+                <p>{archiveUi.hint}</p>
+                <div className="qr-extra-controls qr-extra-confirm">
+                  <button type="button" autoFocus disabled={extraBusy} onClick={()=>setArchiveIntent(null)}>{cancelMenu}</button>
+                  <button type="button" className="qr-extra-danger" disabled={extraBusy} onClick={()=>setExtraArchived(archiveIntent,true)}>{archiveUi.confirm}</button>
+                </div>
+                {archiveError&&<p role="alert">{archiveError}</p>}
+              </ExtraDialog>}
+              {canManageTags&&!archiveIntent&&archiveError&&<p role="alert">{archiveError}</p>}
               {canManageTags&&extraListError&&<p role="alert">{listExtraError} <button type="button" onClick={()=>loadExtras()}>{retryExtra}</button></p>}
               <div className="qr-branch-grid">
                 {QR_MENU_BRANCHES.map(branchId => (
@@ -1061,14 +1114,16 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                     </div>
                   </article>
                 ))}
-                {canManageTags&&extraRows.map(row=><article className={`qr-branch-card ${extraSelected===row.id?'selected':''}`} key={row.id}>
-                  <div className="qr-branch-card-top"><div className="qr-branch-code"><QrCode size={16}/><b>{row.name}</b></div></div>
-                  <div className="qr-branch-card-main"><p>{row.item_count} {ui.items}</p></div>
+                {canManageTags&&visibleExtraRows.map(row=><article className={`qr-branch-card qr-extra-card ${row.purge_at?'qr-extra-archived':extraSelected===row.id?'selected':''}`} key={row.id}>
+                  <div className="qr-branch-card-top"><div className="qr-branch-code"><QrCode size={16}/><b title={row.name}>{row.name}</b></div>{row.purge_at&&<span className="qr-status-chip archive">{archiveUi.archived}</span>}</div>
+                  <div className="qr-branch-card-main"><p>{row.purge_at?archiveUi.until+' '+archiveDate(row.purge_at,adminLanguage):row.item_count+' '+ui.items}</p></div>
+                  {row.purge_at?<div className="qr-branch-actions"><button type="button" className="qr-extra-restore" disabled={extraBusy} onClick={()=>setExtraArchived(row,false)}><ArchiveRestore size={16} aria-hidden="true"/>{archiveUi.restore}</button></div>:
                   <div className="qr-branch-actions">
                     <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
                     <button type="button" disabled={extraBusy} onClick={()=>editExtra(row)} title={renameMenu} aria-label={renameMenu+': '+row.name}><Pencil size={16}/></button>
                     <a href={extraMenuUrl(row.id)} target="_blank" rel="noreferrer" title={ui.open} aria-label={ui.open+': '+row.name}><ExternalLink size={16}/></a>
-                  </div>
+                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={16}/></button>
+                  </div>}
                 </article>)}
               </div>
             </div>
