@@ -29,7 +29,13 @@ export const Wheel = forwardRef(function Wheel({ items, value, onChange, label }
     if (element && Math.abs(element.scrollTop - index * 44) > 1) element.scrollTop = index * 44
   }, [index])
   useEffect(() => () => clearTimeout(timer.current), [])
-  const choose = next => { clearTimeout(timer.current); onChange(items[clamp(next, 0, items.length - 1)].value) }
+  const choose = next => {
+    clearTimeout(timer.current)
+    const picked = clamp(next, 0, items.length - 1)
+    const element = ref.current
+    if (element && Math.abs(element.scrollTop - picked * 44) > 1) element.scrollTop = picked * 44
+    if (items[picked].value !== value) onChange(items[picked].value)
+  }
   useImperativeHandle(forwardedRef, () => ({ value: () => items[clamp(Math.round((ref.current?.scrollTop || 0) / 44), 0, items.length - 1)].value }))
   return <div className="rms-month-wheel" ref={ref} role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={`${id}-${index}`}
     onKeyDown={event => {
@@ -73,8 +79,9 @@ export default function MonthYearPicker({ value, onChange, lang = 'ru', label, t
   const months = monthNames[lang === 'az' ? 'az' : 'ru'].map((label, i) => ({ value: String(i + 1).padStart(2, '0'), label }))
   return <>
     <button className="rms-month-trigger" ref={trigger} type="button" disabled={disabled} aria-label={triggerLabel || `${label || words.title}: ${labelMonth(normalize(value), lang)}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => { setDraft(normalize(value)); setOpen(true) }}><span>{triggerLabel || labelMonth(normalize(value), lang)}</span><span aria-hidden="true">▾</span></button>
-    {open && createPortal(<div className="rms-month-overlay" onClick={event => { if (event.target === event.currentTarget) close() }}>
+    {open && createPortal(<div className="rms-month-overlay" onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}>
       <div className={`rms-month-dialog ${dialogClassName}`} ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} onKeyDown={event => {
+        event.stopPropagation()
         if (event.key === 'Escape') { event.preventDefault(); close() }
         if (event.key === 'Tab') {
           const nodes = [...dialog.current.querySelectorAll('button:not(:disabled),[tabindex="0"]')]
@@ -85,10 +92,64 @@ export default function MonthYearPicker({ value, onChange, lang = 'ru', label, t
       }}>
         <header><strong id={`${id}-title`}>{label || words.title}</strong><button type="button" aria-label={words.close} onClick={close}>×</button></header>
         <div className="rms-month-columns"><Wheel key={`month-${resetKey}`} ref={monthWheel} items={months} value={draft.slice(5)} label={words.month} onChange={month => setDraft(old => `${old.slice(0, 4)}-${month}`)}/><Wheel key={`year-${resetKey}`} ref={yearWheel} items={years} value={draft.slice(0, 4)} label={words.year} onChange={year => setDraft(old => `${year}-${old.slice(5)}`)}/></div>
-        <footer><button type="button" title={words.hint} onClick={() => { setDraft(normalize(currentBakuMonth())); setResetKey(key => key + 1) }}>{words.reset}</button><button type="button" className="rms-month-done" onClick={() => { onChange(`${yearWheel.current.value()}-${monthWheel.current.value()}`); close() }}>{words.done}</button></footer>
+        <footer><button type="button" title={words.hint} onClick={() => { setDraft(normalize(currentBakuMonth())); setResetKey(key => key + 1) }}>{words.reset}</button><button type="button" className="rms-month-done" onClick={() => { const next = `${yearWheel.current.value()}-${monthWheel.current.value()}`; close(); if (next !== value) onChange(next) }}>{words.done}</button></footer>
       </div>
     </div>, document.body)}
   </>
+}
+
+export function MonthYearField({ year, month, onYear, onMonth, years, lang = 'ru' }) {
+  const limits = years?.length ? { minYear: Math.min(year, ...years), maxYear: Math.max(year, ...years) } : {};
+  return <MonthYearPicker {...limits} lang={lang} value={`${year}-${String(month).padStart(2, '0')}`} onChange={next => {
+    const [newYear, newMonth] = next.split('-').map(Number);
+    if (newYear !== Number(year)) onYear(newYear);
+    if (newMonth !== Number(month)) onMonth(newMonth);
+  }}/>;
+}
+
+// Restricted set of accounting periods; unlike a free month/year wheel it never offers a closed or missing period.
+export function PeriodOptionWheel({ value, options, onChange, label, emptyLabel, lang = 'ru', disabled = false }) {
+  const w = text[lang === 'az' ? 'az' : 'ru'];
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const trigger = useRef(null), dialog = useRef(null), wheel = useRef(null);
+  const id = useId();
+  const active = options.find(option => option.value === value);
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  useEffect(() => { setOpen(false); }, [value, disabled]);
+  useEffect(() => {
+    if (!open) return;
+    dialog.current?.querySelector('[role="listbox"]')?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = overflow; };
+  }, [open]);
+  return <>
+    <button ref={trigger} type="button" className="rms-month-trigger rms-period-option-trigger" aria-label={`${label}: ${active?.label || emptyLabel || w.choose}`}
+      aria-haspopup="dialog" aria-expanded={open} disabled={disabled || !options.length}
+      onClick={() => { setDraft(active?.value ?? options[0].value); setOpen(true); }}>
+      <span>{active?.label || emptyLabel || w.choose}</span><span aria-hidden="true">▾</span>
+    </button>
+    {open && options.length > 0 && createPortal(<div className="rms-month-overlay" onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) close(); }}>
+      <div className="rms-month-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby={id} onKeyDown={event => {
+        event.stopPropagation();
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+        if (event.key === 'Tab') {
+          const nodes = [...dialog.current.querySelectorAll('button:not(:disabled),[tabindex="0"]')];
+          if (event.shiftKey && document.activeElement === nodes[0]) { event.preventDefault(); nodes.at(-1)?.focus(); }
+          else if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0]?.focus(); }
+        }
+      }}>
+        <header><strong id={id}>{label}</strong><button type="button" aria-label={w.close} onClick={close}>×</button></header>
+        <div className="rms-month-columns" style={{gridTemplateColumns:'1fr'}}><Wheel ref={wheel} items={options} value={draft} label={label} onChange={setDraft}/></div>
+        <footer><button type="button" onClick={close}>{w.close}</button><button type="button" className="rms-month-done" onClick={() => {
+          const next = wheel.current.value();
+          close();
+          if (options.some(option=>option.value===next) && next!==value) onChange(next);
+        }}>{w.done}</button></footer>
+      </div>
+    </div>, document.body)}
+  </>;
 }
 
 // Preserve existing all/year report modes; only monthly selection changes UI.
@@ -99,6 +160,6 @@ export function ReportMonthPeriod({ value, onChange, years = [], lang = 'ru', di
   return <div className="rms-report-period">
     {showModeSelect && <select aria-label={words.mode} value={mode} disabled={disabled} onChange={event => onChange(event.target.value === 'all' ? 'all' : event.target.value === 'year' ? `year:${currentBakuMonth().slice(0, 4)}` : currentBakuMonth())}><option value="all">{words.all}</option><option value="month">{words.monthly}</option>{(allowYear || mode === 'year') && <option value="year">{words.yearly}</option>}</select>}
     <MonthYearPicker value={mode === 'year' ? `${String(value).slice(5)}-${currentBakuMonth().slice(5)}` : value} triggerLabel={mode === 'month' ? undefined : words.choose} onChange={onChange} lang={lang} disabled={disabled}/>
-    {mode === 'year' && <select aria-label={words.year} value={String(value).slice(5)} disabled={disabled} onChange={event => onChange(`year:${event.target.value}`)}>{yearValues.map(year => <option key={year} value={year}>{year}</option>)}</select>}
+    {mode === 'year' && <PeriodOptionWheel label={words.year} lang={lang} value={String(value).slice(5)} disabled={disabled} options={yearValues.map(year=>({value:year,label:year}))} onChange={year=>onChange(`year:${year}`)}/>}
   </div>
 }

@@ -92,7 +92,7 @@ function ExpenseRow({ expense, categories, onSave, onCancel }) {
           </div>
         </div>
         <div className="form-grid compact revenue-modal-body">
-          <label><span>Дата операции</span><DateInput disabled={!editable} value={expenseDate} onChange={e => setExpenseDate(e.target.value)} /></label>
+          <label><span>Дата операции</span><DateInput label="Дата операции" disabled={!editable} value={expenseDate} onChange={e => setExpenseDate(e.target.value)} /></label>
           <label><span>Статья</span><select disabled={!editable} value={categoryId} onChange={e => setCategoryId(e.target.value)}>
             {expense.category_id && !categories.some(c => String(c.id) === String(expense.category_id)) && <option value={expense.category_id}>{expense.expense_categories?.name || 'Текущая статья'}</option>}
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1699,7 +1699,7 @@ function ProfitabilitySourceNotice({profit}) {
 }
 
 function ProfitabilityUnavailableControls({profit,year,month,branchId,setYear,setMonth,setBranchId,branches}) {
- return <section className="card"><div className="dashboard-v23-filters"><label>Год<input type="number" value={year} onChange={e=>setYear(Number(e.target.value))}/></label><label>Месяц<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label><label>Филиал<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="__all__">Все рестораны</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label></div><ProfitabilitySourceNotice profit={profit}/></section>
+ return <section className="card"><div className="dashboard-v23-filters"><label>Период<MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth}/></label><label>Филиал<select value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="__all__">Все рестораны</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label></div><ProfitabilitySourceNotice profit={profit}/></section>
 }
 
 function Dashboard({ t }) {
@@ -2142,8 +2142,7 @@ function Dashboard({ t }) {
       </div>
       <div className="dashboard-v23-filters">
         <label><span>Филиал</span><select value={branchId} onChange={e => setBranchId(e.target.value)}><option value={DASH_ALL_BRANCHES}>Все рестораны</option>{branches.filter(b => visibleBranchIds.includes(String(b.id))).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label><span>{t('year')}</span><select value={year} onChange={e => setYear(Number(e.target.value))}>{defaultYears().map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-        <label><span>{t('month')}</span><select value={month} onChange={e => setMonth(Number(e.target.value))}>{I18N.ru.months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+        <label><span>Период</span><MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth} years={defaultYears()} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'}/></label>
       </div>
     </section>
 
@@ -3424,8 +3423,7 @@ function Finance({ t, lang, onGoToExpense }) {
               {branches.filter(b => stats?.activeBranchIds?.includes(String(b.id))).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
-          <label><span>{t('year')}</span><select value={year} onChange={e => setYear(Number(e.target.value))}>{defaultYears().map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-          <label><span>{t('month')}</span><select value={month} onChange={e => setMonth(Number(e.target.value))}>{I18N[lang].months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+          <label><span>Период</span><MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth} years={defaultYears()} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'}/></label>
         </div>
         <div className="finance-head-actions">
           <button className="small finance-report-btn" onClick={exportFinanceMonthlyCsv}>CSV</button>
@@ -3569,9 +3567,9 @@ function Finance({ t, lang, onGoToExpense }) {
             <div className="form-grid compact">
               <label><span>Статья / источник</span><select value={expenseDetailArticleFilter} onChange={e => setExpenseDetailArticleFilter(e.target.value)}><option value="all">Все статьи</option>{expenseDetailArticleOptions.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
               <label><span>Период</span><select value={expenseDetailPeriod} onChange={e => setExpenseDetailPeriod(e.target.value)}><option value="day">День</option><option value="week">Неделя</option><option value="month">Месяц</option><option value="range">Диапазон дат</option><option value="all">Весь период</option></select></label>
-              {expenseDetailPeriod !== 'range' && expenseDetailPeriod !== 'all' && <label><span>Дата периода</span><DateInput value={expenseDetailDate} onChange={e => setExpenseDetailDate(e.target.value)} /></label>}
-              {expenseDetailPeriod === 'range' && <label><span>С</span><DateInput value={expenseDetailDateFrom} onChange={e => setExpenseDetailDateFrom(e.target.value)} /></label>}
-              {expenseDetailPeriod === 'range' && <label><span>По</span><DateInput value={expenseDetailDateTo} onChange={e => setExpenseDetailDateTo(e.target.value)} /></label>}
+              {expenseDetailPeriod !== 'range' && expenseDetailPeriod !== 'all' && <label><span>Дата периода</span><DateInput label="Дата периода" value={expenseDetailDate} onChange={e => setExpenseDetailDate(e.target.value)} /></label>}
+              {expenseDetailPeriod === 'range' && <label><span>С</span><DateInput label="С" clearable value={expenseDetailDateFrom} onChange={e => setExpenseDetailDateFrom(e.target.value)} /></label>}
+              {expenseDetailPeriod === 'range' && <label><span>По</span><DateInput label="По" clearable value={expenseDetailDateTo} onChange={e => setExpenseDetailDateTo(e.target.value)} /></label>}
               <label><span>Итого по выборке</span><input value={fmt(filteredExpenseDetailTotal)} readOnly /></label>
               <label><span>Количество строк</span><input value={filteredExpenseDetailRows.length} readOnly /></label>
             </div>
@@ -7340,8 +7338,7 @@ function Attendance({ t, mode = 'attendance', isAdmin = false }) {
         <div className="card span-2">
           <div className="card-head"><div><h3>Период и филиал</h3><p className="hint">Клик по ячейке: пусто → 1 → 0 → пусто.</p></div><button className="small" onClick={syncAllSalaries}>Пересчитать зарплаты</button></div>
           <div className="form-grid compact">
-            <label><span>{t('year')}</span><select value={year} onChange={e => setYear(Number(e.target.value))}>{defaultYears().map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-            <label><span>{t('month')}</span><select value={month} onChange={e => setMonth(Number(e.target.value))}>{I18N.ru.months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+            <label><span>Период</span><MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth} years={defaultYears()} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'}/></label>
             <label><span>Филиал / группа</span><select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="all">Все филиалы и менеджеры</option>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
             <label><span>Позиция</span><select value={positionFilter} onChange={e => setPositionFilter(e.target.value)}><option value="all">Все позиции</option>{STAFF_POSITION_GROUPS.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
             <label><span>Формула дневной ставки</span><input value="Месячная ставка / 26" readOnly /></label>
@@ -7372,7 +7369,7 @@ function Attendance({ t, mode = 'attendance', isAdmin = false }) {
               setTransferForm(f => ({ ...f, employee_id: e.target.value, branch_id: emp?.branch_id || STAFF_GROUP_MANAGERS, position: emp?.position || '', monthly_salary: emp?.monthly_salary || '' }))
             }}>{employees.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}</select></label>
             <label><span>Новый филиал / группа</span><select value={transferForm.branch_id} onChange={e => setTransferForm({...transferForm, branch_id: e.target.value})}>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-            <label><span>Дата перевода</span><DateInput value={transferForm.start_date} onChange={e => setTransferForm({...transferForm, start_date: e.target.value})} /></label>
+            <label><span>Дата перевода</span><DateInput label="Дата перевода" value={transferForm.start_date} onChange={e => setTransferForm({...transferForm, start_date: e.target.value})} /></label>
             <label><span>Позиция</span><select value={transferForm.position || 'Повар'} onChange={e => setTransferForm({...transferForm, position: e.target.value})}>{STAFF_POSITIONS.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
             <label><span>Мес. ставка</span><input inputMode="decimal" value={transferForm.monthly_salary} onChange={e => setTransferForm({...transferForm, monthly_salary: e.target.value})} /></label>
             <label><span>Комментарий</span><input value={transferForm.comment} onChange={e => setTransferForm({...transferForm, comment: e.target.value})} placeholder="Причина перевода" /></label>
@@ -8598,8 +8595,7 @@ function Salaries({ t, view = 'employees', isAdmin = false }) {
       <section className="grid">
         <div className="card span-2">
           <div className="form-grid compact">
-            <label><span>{t('year')}</span><select value={year} onChange={e => setYear(Number(e.target.value))}>{defaultYears().map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-            <label><span>{t('month')}</span><select value={month} onChange={e => setMonth(Number(e.target.value))}>{I18N.ru.months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+            <label><span>Период</span><MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth} years={defaultYears()} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'}/></label>
             <label><span>Филиал / группа</span><select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="all">Все филиалы и менеджеры</option>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
             <label><span>Позиция</span><select value={positionFilter} onChange={e => setPositionFilter(e.target.value)}><option value="all">Все позиции</option>{STAFF_POSITION_GROUPS.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
           </div>
@@ -8671,8 +8667,7 @@ function Salaries({ t, view = 'employees', isAdmin = false }) {
     <section className="grid">
       <div className="card span-2">
         <div className="form-grid compact">
-          <label><span>{t('year')}</span><select value={year} onChange={e => setYear(Number(e.target.value))}>{defaultYears().map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-          <label><span>{t('month')}</span><select value={month} onChange={e => setMonth(Number(e.target.value))}>{I18N.ru.months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+          <label><span>Период</span><MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth} years={defaultYears()} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'}/></label>
           <label><span>Филиал / группа</span><select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="all">Все филиалы и менеджеры</option>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label><span>Позиция</span><select value={positionFilter} onChange={e => setPositionFilter(e.target.value)}><option value="all">Все позиции</option>{STAFF_POSITION_GROUPS.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
         </div>
@@ -8719,7 +8714,7 @@ function Salaries({ t, view = 'employees', isAdmin = false }) {
         <p className="hint">Например, зарплату за апрель можно выплатить 1 или 2 мая — она всё равно закроет апрель. Остаток прошлого месяца можно сначала внести вручную через галочку, а оплату этого остатка — отдельной галочкой. Эти суммы не попадают в авансы текущего месяца.</p>
         <fieldset disabled={payrollSaving} className="form-grid compact" style={{border:0,padding:0,margin:0}}>
           <label><span>Филиал / группа</span><select value={paymentBranchId} onChange={e => { setPaymentBranchId(e.target.value); const first = rows.find(r => e.target.value === 'all' || employeeGroupId(r.employees) === e.target.value); setPaymentForm(f => ({ ...f, employee_id: first?.employee_id || '' })) }}><option value="all">Все филиалы и менеджеры</option>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label><span>Сотрудник</span><select value={paymentForm.employee_id} onChange={e => setPaymentForm({ ...paymentForm, employee_id: e.target.value })}>{paymentRows.map(r => <option key={r.employee_id} value={r.employee_id}>{employeeGroupName(r.employees)} · {r.employees?.full_name}</option>)}</select></label>
-          <label><span>Дата выплаты</span><DateInput value={paymentForm.payment_date} onChange={e => { setPaymentForm({ ...paymentForm, payment_date: e.target.value }); setDailyPaymentDate(e.target.value) }} /></label>
+          <label><span>Дата выплаты</span><DateInput label="Дата выплаты" value={paymentForm.payment_date} onChange={e => { setPaymentForm({ ...paymentForm, payment_date: e.target.value }); setDailyPaymentDate(e.target.value) }} /></label>
           <label><span>Оплата зарплаты выбранного месяца</span><input inputMode="decimal" value={paymentForm.amount} onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })} /></label>
           <label><span>Способ</span><select value={paymentForm.method} onChange={e => setPaymentForm({ ...paymentForm, method: e.target.value })}><option value="cash">Наличные</option><option value="bank">Банк</option></select></label>
 
@@ -8756,7 +8751,7 @@ function Salaries({ t, view = 'employees', isAdmin = false }) {
           </div>
         </div>
         <div className="form-grid compact" style={{marginBottom:12}}>
-          <label><span>Выбрать день отчёта</span><DateInput value={dailyPaymentDate} onChange={e => setDailyPaymentDate(e.target.value)} /></label>
+          <label><span>Выбрать день отчёта</span><DateInput label="Выбрать день отчёта" value={dailyPaymentDate} onChange={e => setDailyPaymentDate(e.target.value)} /></label>
         </div>
         <div className="mini-grid">
           <div className="metric"><span>Дата</span><strong>{dailyPaymentDate}</strong></div>
@@ -8941,8 +8936,8 @@ function Salaries({ t, view = 'employees', isAdmin = false }) {
                           <label><span>Должность</span><select value={r.employees?.position || ''} onChange={e => updateEmployeeDetails(r, { position: e.target.value || null })}><option value="">—</option>{EMPLOYEE_POSITION_OPTIONS.map(pos => <option key={pos} value={pos}>{pos}</option>)}</select></label>
                           <label><span>Месячная ставка</span><input inputMode="decimal" defaultValue={r.employees?.monthly_salary || r.monthly_salary || ''} onBlur={e => updateEmployeeDetails(r, { monthly_salary: e.target.value }, true)} /></label>
                           <label><span>Тип расчёта</span><select defaultValue={r.employees?.salary_type || 'monthly'} onBlur={e => updateEmployeeDetails(r, { salary_type: e.target.value }, true)}><option value="monthly">Фикс</option><option value="daily">По дням</option></select></label>
-                          <label><span>Дата приёма</span><DateInput defaultValue={r.employees?.hired_at || ''} onBlur={e => updateEmployeeDetails(r, { hired_at: e.target.value || null })} /></label>
-                          <label><span>Дата увольнения</span><DateInput defaultValue={r.employees?.terminated_at || ''} onBlur={e => updateEmployeeDetails(r, { terminated_at: e.target.value || null, employment_status: e.target.value ? 'terminated' : (r.employees?.employment_status || 'active'), is_active: e.target.value ? false : true })} /></label>
+                          <label><span>Дата приёма</span><DateInput label="Дата приёма" defaultValue={r.employees?.hired_at || ''} onBlur={e => updateEmployeeDetails(r, { hired_at: e.target.value || null })} /></label>
+                          <label><span>Дата увольнения</span><DateInput label="Дата увольнения" defaultValue={r.employees?.terminated_at || ''} onBlur={e => updateEmployeeDetails(r, { terminated_at: e.target.value || null, employment_status: e.target.value ? 'terminated' : (r.employees?.employment_status || 'active'), is_active: e.target.value ? false : true })} /></label>
                         </div>
                         <h3>История изменений</h3>
                         <div className="table-wrap"><table><thead><tr><th>Дата</th><th>Пользователь</th><th>Изменение</th></tr></thead><tbody>
@@ -8997,8 +8992,8 @@ function Salaries({ t, view = 'employees', isAdmin = false }) {
                   <label><span>Должность</span><select value={r.employees?.position || ''} onChange={e => updateEmployeeDetails(r, { position: e.target.value || null })}><option value="">—</option>{EMPLOYEE_POSITION_OPTIONS.map(pos => <option key={pos} value={pos}>{pos}</option>)}</select></label>
                   <label><span>Месячная ставка</span><input inputMode="decimal" defaultValue={r.employees?.monthly_salary || r.monthly_salary || ''} onBlur={e => updateEmployeeDetails(r, { monthly_salary: e.target.value }, true)} /></label>
                   <label><span>Тип расчёта</span><select defaultValue={r.employees?.salary_type || 'monthly'} onBlur={e => updateEmployeeDetails(r, { salary_type: e.target.value }, true)}><option value="monthly">Фикс</option><option value="daily">По дням</option></select></label>
-                  <label><span>Дата приёма</span><DateInput defaultValue={r.employees?.hired_at || ''} onBlur={e => updateEmployeeDetails(r, { hired_at: e.target.value || null })} /></label>
-                  <label><span>Дата увольнения</span><DateInput defaultValue={r.employees?.terminated_at || ''} onBlur={e => updateEmployeeDetails(r, { terminated_at: e.target.value || null, employment_status: e.target.value ? 'terminated' : 'active', is_active: e.target.value ? false : true })} /></label>
+                  <label><span>Дата приёма</span><DateInput label="Дата приёма" defaultValue={r.employees?.hired_at || ''} onBlur={e => updateEmployeeDetails(r, { hired_at: e.target.value || null })} /></label>
+                  <label><span>Дата увольнения</span><DateInput label="Дата увольнения" defaultValue={r.employees?.terminated_at || ''} onBlur={e => updateEmployeeDetails(r, { terminated_at: e.target.value || null, employment_status: e.target.value ? 'terminated' : 'active', is_active: e.target.value ? false : true })} /></label>
                 </div>
                 <h3>История изменений</h3>
                 <div className="table-wrap"><table><thead><tr><th>Дата</th><th>Пользователь</th><th>Изменение</th></tr></thead><tbody>
@@ -9194,11 +9189,11 @@ function AdvanceReclassificationDialog({ advanceId, employeeName, onClose, onCom
       {!result && !preview && <form onSubmit={previewCorrection}>
         {source && <p>Исходный аванс: <strong>{fmt(sourceAmount)} AZN</strong> · {source.advance_date}</p>}
         <fieldset disabled={busy || !snapshot?.settlementPeriods.length} style={{border:0,padding:0,margin:0}} className="form-grid compact">
-          <label><span>Зарплатный месяц для погашения</span><select required value={correctionForm.salary_month} onChange={event => setCorrectionForm(form => ({...form,salary_month:event.target.value}))}><option value="">Выберите месяц</option>{snapshot?.settlementPeriods.map(period => <option key={period.id} value={period.salary_month}>{period.salary_month.slice(0,7)}</option>)}</select></label>
+          <label><span>Зарплатный месяц для погашения</span><PeriodOptionWheel label="Зарплатный месяц для погашения" emptyLabel="Выберите месяц" value={correctionForm.salary_month} disabled={busy || !snapshot?.settlementPeriods.length} options={(snapshot?.settlementPeriods || []).map(period=>({value:period.salary_month,label:period.salary_month.slice(0,7)}))} onChange={salary_month=>setCorrectionForm(form=>({...form,salary_month}))}/></label>
           <label><span>Из аванса в погашение зарплаты, AZN</span><input required inputMode="decimal" autoComplete="off" value={correctionForm.amount} onChange={event => setCorrectionForm(form => ({...form,amount:event.target.value}))} placeholder="0.00" /></label>
           <label style={{gridColumn:'1 / -1'}}><span>Причина исправления</span><textarea required minLength={3} maxLength={1000} rows={3} value={correctionForm.reason} onChange={event => setCorrectionForm(form => ({...form,reason:event.target.value}))} /></label>
         </fieldset>
-        <div className="action-row" style={{marginTop:16}}><button type="button" className="ghost small" disabled={busy} onClick={refreshCorrectionSource}>Обновить исходные данные</button><button type="submit" className="small primary" disabled={busy || !snapshot?.settlementPeriods.length}>{busy ? 'Проверка...' : 'Предпросмотр исправления'}</button></div>
+        <div className="action-row" style={{marginTop:16}}><button type="button" className="ghost small" disabled={busy} onClick={refreshCorrectionSource}>Обновить исходные данные</button><button type="submit" className="small primary" disabled={busy || !correctionForm.salary_month || !snapshot?.settlementPeriods.length}>{busy ? 'Проверка...' : 'Предпросмотр исправления'}</button></div>
       </form>}
       {!result && preview && <div>
         <div className="table-wrap"><table><thead><tr><th>Назначение</th><th>Было, AZN</th><th>Станет, AZN</th></tr></thead><tbody>
@@ -9459,7 +9454,7 @@ function Advances({ t }) {
         <fieldset disabled={advanceSaving} className="form-grid compact" style={{border:0,padding:0,margin:0}}>
           <label><span>Филиал / группа</span><select value={advanceGroupId} onChange={e => setAdvanceGroupId(e.target.value)}>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label><span>Сотрудник</span><select value={form.employee_id} onChange={e => setForm({...form, employee_id: e.target.value})}>{formEmployees.map(e => <option key={e.id} value={e.id}>{positionGroup(e.position)} · {e.full_name}</option>)}</select></label>
-          <label><span>Дата</span><DateInput value={form.advance_date} onChange={e => setForm({...form, advance_date: e.target.value})} /></label>
+          <label><span>Дата</span><DateInput label="Дата" value={form.advance_date} onChange={e => setForm({...form, advance_date: e.target.value})} /></label>
           <label><span>Сумма</span><input value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} placeholder="0.00" /></label>
           <label><span>Комментарий</span><input value={form.comment} onChange={e => setForm({...form, comment: e.target.value})} placeholder="Например: аванс за первую половину месяца" /></label>
         </fieldset><br />
@@ -9470,8 +9465,7 @@ function Advances({ t }) {
         <h3>Журнал авансов</h3>
         <p className="hint">По умолчанию строки закрыты от изменений. Для правки нажмите “Редактировать”; изменения фиксируются по времени и пользователю.</p>
         <div className="form-grid compact">
-          <label><span>{t('year')}</span><select value={year} onChange={e => setYear(Number(e.target.value))}>{defaultYears().map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-          <label><span>{t('month')}</span><select value={month} onChange={e => setMonth(Number(e.target.value))}>{I18N.ru.months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
+          <label><span>Период</span><MonthYearField year={year} month={month} onYear={setYear} onMonth={setMonth} years={defaultYears()} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'}/></label>
           <label><span>Филиал / группа</span><select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="all">Все филиалы и менеджеры</option>{staffGroupOptions(branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label><span>Сотрудник</span><select value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)}><option value="all">Все сотрудники</option>{filterEmployees.map(e => <option key={e.id} value={e.id}>{positionGroup(e.position)} · {e.full_name}</option>)}</select></label>
         </div>
@@ -9489,7 +9483,7 @@ function Advances({ t }) {
           <tbody>{pagedAdvances.map(a => {
             const isEditing = editAdvanceId === a.id
             return <tr key={a.id} className={a.is_cancelled ? 'cancelled-row' : ''}>
-              <td>{isEditing ? <DateInput value={editAdvanceForm.advance_date} onChange={e => setEditAdvanceForm(f => ({...f, advance_date: e.target.value}))} /> : String(a.advance_date || '—')}</td>
+              <td>{isEditing ? <DateInput label="Дата аванса" value={editAdvanceForm.advance_date} onChange={e => setEditAdvanceForm(f => ({...f, advance_date: e.target.value}))} /> : String(a.advance_date || '—')}</td>
               <td>{employeeGroupName({ branch_id: a.branch_id, branches: a.branches })}</td>
               <td>{positionGroup(a.employees?.position)} · {a.employees?.position || '—'}</td>
               <td>{a.employees?.full_name || '—'}</td>

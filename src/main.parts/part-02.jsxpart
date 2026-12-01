@@ -1266,7 +1266,7 @@ function Revenue({ t, focusExpense }) {
 
   if (correctionReadyKey !== `${branchId}|${date}` || correctionLoadError) return <section id="revenuePage">
     <section className="topbar"><h2>{t('revenue_tab')}</h2></section>
-    <div className="card"><div className="form-grid compact"><label><span>{t('branch_select')}</span><select value={branchId} onChange={event => setBranchId(event.target.value)}>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label><span>{t('date')}</span><DateInput value={date} onChange={event => setDate(event.target.value)} /></label></div>
+    <div className="card"><div className="form-grid compact"><label><span>{t('branch_select')}</span><select value={branchId} onChange={event => setBranchId(event.target.value)}>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label><span>{t('date')}</span><DateInput label={t('date')} value={date} onChange={event => setDate(event.target.value)} /></label></div>
       <p role={correctionLoadError ? 'alert' : 'status'} className={correctionLoadError ? 'bad' : 'hint'}>{correctionLoadError || 'Загрузка подтверждённых расходов и кассы...'}</p>
       {correctionLoadError && <button className="small" onClick={load}>Повторить загрузку</button>}
     </div>
@@ -1278,7 +1278,7 @@ function Revenue({ t, focusExpense }) {
       <section className="grid">
         <div className="card span-2"><div className="card-head"><h3>{t('period_branch')}</h3></div><div className="revenue-period-grid" style={{display:'grid', gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)', gap:16, alignItems:'end'}}>
           <label className="revenue-period-field"><span>{t('branch_select')}</span><select value={branchId} onChange={e => setBranchId(e.target.value)}>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          <label className="revenue-period-field"><span>{t('date')}</span><DateInput value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label className="revenue-period-field"><span>{t('date')}</span><DateInput label={t('date')} value={date} onChange={e => setDate(e.target.value)} /></label>
         </div></div>
 
         <div className="card span-2 revenue-day-kpi-card">
@@ -1471,7 +1471,7 @@ function RevenueEntryRow({ row, woltEnabled=true, serviceEnabled=false, serviceP
           </div>
         </div>
       <div className="form-grid compact revenue-modal-body">
-        <label><span>Дата операции</span><DateInput value={entryDate} disabled={!editable} onChange={e => setEntryDate(e.target.value)} /></label>
+        <label><span>Дата операции</span><DateInput label="Дата операции" value={entryDate} disabled={!editable} onChange={e => setEntryDate(e.target.value)} /></label>
         <label><span>Наличные</span><input inputMode="decimal" value={cash} disabled={!editable} onChange={e => setCash(e.target.value)} /></label>
         <label><span>Банк</span><input inputMode="decimal" value={bank} disabled={!editable} onChange={e => setBank(e.target.value)} /></label>
         {woltEnabled && <label><span>Wolt — продажи расчётного периода</span><input inputMode="decimal" value={wolt} disabled={!editable} onChange={e => setWolt(e.target.value)} /></label>}

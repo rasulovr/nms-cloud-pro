@@ -12,7 +12,8 @@ import {buildReviewedAdjustments} from './profitability-adjustments.mjs'
 import ProfitabilityReferenceReport from './ProfitabilityReferenceReport.jsx'
 import RangeBranchFilters from './RangeBranchFilters.jsx'
 import { currentBakuMonth, defaultMonthRange, validateMonthRange } from './profitability-range.mjs'
-import { ReportMonthPeriod } from './MonthYearPicker.jsx'
+import { ReportMonthPeriod, MonthYearField, PeriodOptionWheel } from './MonthYearPicker.jsx'
+import DateInput from './RmsDateField.jsx'
 import RmsDateTimeWheel from './RmsDateTimeWheel.jsx'
 
 
@@ -1799,67 +1800,6 @@ const formatDT = (value) => {
   if (Number.isNaN(dt.getTime())) return String(value)
   return `${pad2(dt.getDate())}/${pad2(dt.getMonth() + 1)}/${dt.getFullYear()} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`
 }
-const dmyToISODate = (value) => {
-  const raw = String(value || '').trim()
-  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
-  if (iso) return `${iso[1]}-${pad2(iso[2])}-${pad2(iso[3])}`
-  const dmy = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/)
-  if (dmy) {
-    const day = Number(dmy[1])
-    const month = Number(dmy[2])
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) return `${dmy[3]}-${pad2(month)}-${pad2(day)}`
-  }
-  return ''
-}
-function DateInput({ value, onChange, className = '', placeholder = 'дд/мм/гггг', ...props }) {
-  const [displayValue, setDisplayValue] = useState(formatDateDMY(value))
-  useEffect(() => { setDisplayValue(formatDateDMY(value)) }, [value])
-
-  const commitISO = (isoValue) => {
-    if (!isoValue) return
-    const pretty = formatDateDMY(isoValue)
-    setDisplayValue(pretty === '—' ? '' : pretty)
-    if (onChange) onChange({ target: { value: isoValue } })
-  }
-
-  const emitISOIfComplete = (rawValue, force = false) => {
-    const raw = String(rawValue || '').trim()
-    const completeDMY = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.test(raw)
-    const completeISO = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.test(raw)
-    if (!raw) {
-      if (force && onChange) onChange({ target: { value: '' } })
-      return
-    }
-    if (!completeDMY && !completeISO) return
-    const isoValue = dmyToISODate(raw)
-    if (isoValue) commitISO(isoValue)
-  }
-
-  return <span className="date-dmy-wrap">
-    <input
-      {...props}
-      type="text"
-      inputMode="numeric"
-      className={`date-dmy-input ${className || ''}`.trim()}
-      placeholder={placeholder}
-      value={displayValue === '—' ? '' : displayValue}
-      onChange={e => {
-        setDisplayValue(e.target.value)
-        emitISOIfComplete(e.target.value, false)
-      }}
-      onBlur={e => {
-        const isoValue = dmyToISODate(e.target.value)
-        if (isoValue) {
-          commitISO(isoValue)
-        } else {
-          setDisplayValue(formatDateDMY(value))
-        }
-      }}
-    />
-    <RmsDateTimeWheel compact value={value} label="Выбрать дату" dialogTitle="Дата" clearable={false} disabled={props.disabled} onChange={commitISO}/>
-  </span>
-}
-
 const calcDailyRate = (emp) => {
   const type = emp?.salary_type || 'monthly'
   return type === 'daily' ? parseNum(emp?.daily_rate) : parseNum(emp?.monthly_salary) / 26
@@ -6089,7 +6029,7 @@ function POSLite({ t }) {
           <div className="card-head"><div><h3>Текущий заказ</h3><p className="hint">Стол / режим обслуживания / посетители / заказ</p></div></div>
           <div className="form-grid compact">
             <label><span>Филиал</span><select value={branchId} onChange={e => setBranchId(e.target.value)}>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-            <label><span>Дата</span><DateInput value={date} onChange={e => setDate(e.target.value)} /></label>
+            <label><span>Дата</span><DateInput label="Дата" value={date} onChange={e => setDate(e.target.value)} /></label>
             <label><span>Стол</span><input value={currentDraft.table_name || selectedTable} onChange={e => setCurrentDraft({ table_name: e.target.value })} /></label>
             <label><span>Посетители</span><input inputMode="numeric" value={currentDraft.guests || 1} onChange={e => setCurrentDraft({ guests: Math.max(1, parseInt(e.target.value || '1', 10) || 1) })} /></label>
             <label><span>Режим</span><select value={currentDraft.order_mode || 'hall'} onChange={e => setCurrentDraft({ order_mode: e.target.value })}><option value="hall">Зал</option><option value="takeaway">С собой</option><option value="delivery">Доставка</option></select></label>
@@ -7826,8 +7766,7 @@ function RMSProV6Styles() {
   display:block!important;
 }
 .rms-pro-shell .revenue-period-grid select,
-.rms-pro-shell .revenue-period-grid .date-dmy-wrap,
-.rms-pro-shell .revenue-period-grid .date-dmy-input,
+.rms-pro-shell .revenue-period-grid .rms-date-time-trigger,
 .rms-pro-shell .revenue-period-grid input{
   width:100%!important;
   max-width:none!important;
@@ -7954,7 +7893,7 @@ function RMSProV6Styles() {
 }
 
 .rms-pro-shell .revenue-period-grid select,
-.rms-pro-shell .revenue-period-grid .date-dmy-wrap{
+.rms-pro-shell .revenue-period-grid .rms-date-time-trigger{
   height:52px!important;
   min-height:52px!important;
 }

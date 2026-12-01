@@ -5,3 +5,6 @@
 .rms-date-time-dialog :is(.rms-date-time-head,.rms-date-time-columns)[data-kind="time"]{grid-template-columns:1fr 1fr}
 .rms-date-time-columns .rms-month-option{font-variant-numeric:tabular-nums}
 .rms-date-time-dialog{max-height:calc(100dvh - 24px);overflow:auto}
+.rms-pro-shell label>.rms-month-trigger{width:100%;min-width:0;gap:8px}
+.rms-pro-shell label>.rms-month-trigger span:first-child{overflow:hidden;text-overflow:ellipsis}
+.rms-pro-shell .supplier-custom-period-visible .rms-date-time-trigger{width:100%;min-width:0}

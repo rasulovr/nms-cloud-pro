@@ -6,8 +6,8 @@ import {currentWheelValues,dateWithWheelParts,daysInWheelMonth,isWheelDate,isWhe
 import './rms-date-time-wheel.css';
 
 const copy={
-  ru:{date:'Дата',time:'Время',hour:'Часы',minute:'Минуты',day:'День',month:'Месяц',year:'Год',clear:'Очистить',cancel:'Отмена',done:'Готово',none:'Не выбрано'},
-  az:{date:'Tarix',time:'Vaxt',hour:'Saat',minute:'Dəqiqə',day:'Gün',month:'Ay',year:'İl',clear:'Təmizlə',cancel:'Ləğv et',done:'Hazır',none:'Seçilməyib'}
+  ru:{date:'Дата',time:'Время',hour:'Часы',minute:'Минуты',day:'День',month:'Месяц',year:'Год',clear:'Очистить',cancel:'Отмена',done:'Готово',none:'Не выбрано',dateHint:'дд/мм/гггг',timeHint:'чч:мм'},
+  az:{date:'Tarix',time:'Vaxt',hour:'Saat',minute:'Dəqiqə',day:'Gün',month:'Ay',year:'İl',clear:'Təmizlə',cancel:'Ləğv et',done:'Hazır',none:'Seçilməyib',dateHint:'gg/aa/iiii',timeHint:'ss:dd'}
 };
 const entries=(from,to,label=twoDigits)=>Array.from({length:to-from+1},(_,i)=>({value:label(from+i),label:label(from+i)}));
 const hours=entries(0,23),minutes=entries(0,59);
@@ -35,7 +35,7 @@ export default function RmsDateTimeWheel({kind='date',value,onChange,label,dialo
   };
   const [yr,mo,dy]=isTime?[]:draft.split('-').map(Number);
   const [hh,mm]=isTime?draft.split(':'):[];
-  const shown=selected?(isTime?value:value.split('-').reverse().join('/')):emptyLabel|| (isTime?'чч:мм':'дд/мм/гггг');
+  const shown=selected?(isTime?value:value.split('-').reverse().join('/')):emptyLabel|| (isTime?w.timeHint:w.dateHint);
   const years=open&&!isTime?entries(Math.min(minYear,yr),Math.max(maxYear,yr),n=>String(n).padStart(4,'0')):[];
   const months=monthNames[lang==='az'?'az':'ru'].map((name,i)=>({value:twoDigits(i+1),label:name}));
   const done=()=>{
@@ -50,7 +50,8 @@ export default function RmsDateTimeWheel({kind='date',value,onChange,label,dialo
     </button>
     {open&&createPortal(<div className="rms-month-overlay" onClick={e=>{e.stopPropagation();if(e.target===e.currentTarget)close();}}>
       <div className="rms-month-dialog rms-date-time-dialog" role="dialog" aria-modal="true" aria-labelledby={id} ref={dialog} onKeyDown={e=>{
-        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}
+        e.stopPropagation();
+        if(e.key==='Escape'){e.preventDefault();close();}
         if(e.key==='Tab'){
           const nodes=[...dialog.current.querySelectorAll('button:not(:disabled),[tabindex="0"]')],first=nodes[0],last=nodes.at(-1);
           if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}

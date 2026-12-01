@@ -38,7 +38,7 @@ function render(name,profit,branch='__all__',selectedMonth=10) {
   I18N:{ru:{months:Array(12).fill('Synthetic')}},
   ProfitabilitySourceNotice:({profit})=>React.createElement('p',{},profit.available?'Verified':profit.reasons.join(', ')),
   DashboardStyles:()=>null,DailyRevenueLineChart:()=>null,MiniBarChart:({rows,valueKey})=>React.createElement('div',{'data-chart':valueKey},rows.map(r=>r[valueKey]).join(',')),
-  DateInput:()=>null,
+  DateInput:()=>null,MonthYearField:()=>null,
   window:{open:()=>({document:{write:html=>printed=html,close:()=>{}}})},
   document:{body:{appendChild:()=>{},removeChild:()=>{}},createElement:()=>({remove:()=>{},click:()=>{},set href(v){},set download(v){}})},URL:{createObjectURL:()=>'',revokeObjectURL:()=>{}},Blob:class {constructor(v){csv=v.join('')}},
  })
