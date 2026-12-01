@@ -121,16 +121,16 @@ const views=["grid","list","showcase"], colors=["original","paper","olive","grap
 function preference(key,allowed,fallback) {
   try {const saved=window.localStorage.getItem("rms-qr-guest-design-"+key);return allowed.includes(saved)?saved:fallback;}catch{return fallback;}
 }
-export function useApprovedMenuPrefs(enabled) {
+export function useApprovedMenuPrefs(enabled,persist=enabled) {
   const [view,changeView]=useState(()=>enabled?preference("view-v2",views,preference("view",["list","showcase"],"showcase")):"showcase");
   const [color,changeColor]=useState(()=>enabled?preference("color",colors,"original"):"original");
   useLayoutEffect(()=>{
-    if(!enabled)return;
+    if(!enabled||!persist)return;
     try {
       window.localStorage.setItem("rms-qr-guest-design-view-v2",view);
       window.localStorage.setItem("rms-qr-guest-design-color",color);
     }catch{}
-  },[enabled,view,color]);
+  },[enabled,persist,view,color]);
   return {view,color,setView:changeView,setColor:changeColor};
 }
 export function ApprovedMenuSettings({prefs,text,onBack}) {

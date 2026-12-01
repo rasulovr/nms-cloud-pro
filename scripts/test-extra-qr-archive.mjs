@@ -28,6 +28,7 @@ try {
   await db.exec(sql.replace('create extension if not exists pg_cron;', ''))
   await db.exec(migration('20261201143900_rms_qr_bc5_starter.sql'))
   await db.exec(migration('20261201145100_rms_qr_generic_starter.sql'))
+  await db.exec(migration('20261201150800_rms_extra_qr_public_facts.sql'))
   const snapshot=()=>query('select * from public.rms_qr_tables order by branch_id,table_number')
   const baseline=await snapshot()
   await db.exec("set role authenticated; set test.admin='yes'")
@@ -45,6 +46,17 @@ try {
     assert.equal(readFileSync(new URL('../public'+item.image,import.meta.url)).readUInt16BE(0),0xffd8);
   }
   assert.deepEqual(await query('select * from public.rms_extra_qr_published($1)',[seeded]),[])
+  const [visible,hidden]=Object.keys(docStats.items)
+  docStats.items[hidden].hidden=true
+  docStats.product_facts={
+    [visible]:{calories:250,approximate:true,preparationMinutes:[5,8],allergens:{ru:'Молоко',en:'Milk',private:'not public'},detail:'not public'},
+    [hidden]:{calories:100},
+  }
+  await call('select public.rms_extra_qr_save($1,1,$2,true)',[seeded,docStats])
+  const [{document:publicDoc}]=await query('select * from public.rms_extra_qr_published($1)',[seeded])
+  assert.deepEqual(publicDoc.product_facts,{[visible]:{calories:250,approximate:true,preparationMinutes:[5,8],allergens:{ru:'Молоко',en:'Milk'}}})
+  assert.ok(!publicDoc.items[hidden])
+
   const branchRename=(id,name)=>call('select public.rms_qr_branch_menu_name($1,$2)',[id,name])
   await assert.rejects(branchRename('BC1','Not allowed'),/QR_MENU_NOT_FOUND/)
   await assert.rejects(branchRename('BC5',' '),/QR_MENU_NAME_INVALID/)

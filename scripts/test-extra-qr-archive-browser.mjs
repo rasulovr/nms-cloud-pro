@@ -16,7 +16,7 @@ const server=await createServer({appType:'custom',server:{host:'127.0.0.1',port:
 }}]});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const id='71f5519f-22bb-4503-a9ec-18ac88132211';
-let menu=null,readFail=false,archiveRequests=0,branchTitle=null,permanentCalls=0;
+let menu=null,readFail=false,archiveRequests=0,branchTitle=null,permanentCalls=0,guestRequests=[];
 try {
   await server.listen();
   const url='http://127.0.0.1:'+server.httpServer.address().port;
@@ -24,6 +24,7 @@ try {
   await ctx.route('https://**/*',r=>r.request().url().startsWith('https://qr-archive-fixture.supabase.co/')?r.fallback():r.abort());
   await ctx.route('https://qr-archive-fixture.supabase.co/**',async route=>{
     const endpoint=new URL(route.request().url()).pathname.split('/').at(-1);
+    if(route.request().frame().url().includes('/fixture-menu?')) guestRequests.push(endpoint);
     let json=[],status=200;
     if(endpoint==='rms_security_is_protected_admin')json=true;
     if(endpoint==='rms_extra_qr_list_v2')json=menu?[menu]:[];
@@ -89,14 +90,22 @@ try {
   await page.getByText('Есть неопубликованный черновик',{exact:true}).waitFor();
   assert.equal(await page.getByText('Загрузка меню…',{exact:true}).count(),0);
   const preview=page.locator('[data-qr-extra-preview]');
-  await preview.getByRole('heading',{name:'Тестовое меню',exact:true}).waitFor();
+  await preview.locator('.qr-winter-brand').getByText('Тестовое меню',{exact:true}).waitFor();
+  assert.equal(await preview.getAttribute('data-bc5-menu'),'true');
+  assert.equal(await preview.locator('.qr-bc5-winter .qr-winter-art').count(),1);
   assert.equal(await preview.locator('.product-card').count(),8);
-  await preview.locator('.product-card').first().locator('img').evaluate(img=>img.decode());
-  assert.match(await preview.locator('.product-card').first().locator('img').getAttribute('src'),/starter-oatmeal/);
-  assert.equal(await preview.getByRole('navigation',{name:'QR Menu',exact:true}).locator('button > svg').count(),4);
-  await preview.getByRole('button',{name:'Добавить: Овсянка с фруктами',exact:true}).click();
-  await preview.getByRole('button',{name:'Корзина · 1',exact:true}).click();
-  assert.match(await preview.locator('.total-card').textContent(),/6.50/);
+  const oats=preview.locator('.product-card').filter({hasText:'Овсянка с фруктами'});
+  await oats.locator('img').evaluate(img=>img.decode());
+  assert.match(await oats.locator('img').getAttribute('src'),/starter-oatmeal/);
+  assert.equal(await preview.getByRole('navigation',{name:'Разделы QR Menu',exact:true}).locator('button > svg').count(),4);
+  await oats.locator('button.food-photo').click();
+  const detail=preview.getByRole('dialog',{name:'Овсянка с фруктами'});
+  await detail.locator('.review-price-pill').waitFor();
+  await detail.locator('.review-price-plus').click();
+  await detail.locator('button.modal-add-button').click();
+  await detail.waitFor({state:'detached'});
+  await preview.getByRole('button',{name:'Корзина · 2',exact:true}).click();
+  assert.match(await preview.locator('.total-card').textContent(),/13[.,]00/);
   await preview.getByRole('button',{name:'Меню',exact:true}).click();
   await preview.getByRole('button',{name:'Горячие блюда',exact:true}).click();
   assert.equal(await preview.locator('.product-card').count(),2);
@@ -105,8 +114,10 @@ try {
   await guest.getByText('Меню пока не опубликовано или недоступно.',{exact:true}).waitFor();
   menu.live=true;
   await guest.reload();
-  await guest.getByRole('heading',{name:'Тестовое меню',exact:true}).waitFor();
+  await guest.locator('.qr-winter-brand').getByText('Тестовое меню',{exact:true}).waitFor();
+  assert.equal(await guest.locator('main').getAttribute('data-bc5-menu'),'true');
   assert.equal(await guest.locator('.product-card').count(),8);
+  assert.deepEqual([...new Set(guestRequests)],['rms_extra_qr_published']);
   await guest.close();
   assert.equal(await page.locator('.qr-branch-card').count(),5);
   await page.setViewportSize({width:390,height:844});
@@ -139,5 +150,5 @@ try {
   await card.waitFor({state:'detached'});
   assert.equal(permanentCalls,1);
   assert.deepEqual(issues,[]);
-  console.log('QR UI: desktop alignment, mobile labels, new-menu loading, rename, cancel, archive, restore and retry passed');
+  console.log('QR UI: shared BC5 header, dock, product details, cart, no cross-branch RPC, publication, archive and confirmed removal passed');
 }finally{await browser.close();await server.close()}

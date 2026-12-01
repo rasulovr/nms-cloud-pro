@@ -1,4 +1,4 @@
-import ExtraPublishedQR from './ExtraPublishedQR'
+import ExtraMenuSource from './ExtraPublishedQR'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { localizeCategory, localizeProduct } from "./qrMenuTranslations";
@@ -32,7 +32,6 @@ import { List, X } from "lucide-react";
 import { qrGuestIcons } from "./qrGuestIcons.mjs";
 import "./BC1MenuPreview.css";
 import "./ExtraPublishedQR.css";
-export {ExtraPublishedQR};
 import { projectBC4, localizeBC4, selectedBC4, changeBC4Cart } from "./bc4MenuProjection.mjs";
 const bc4CopyOnly = {
   ru:{choose:"Выберите вариант",pending:"Цена не подтверждена",addon:"Бесплатная добавка",addonNeedsItem:"Сначала добавьте блюдо или напиток",cart:"Корзина для расчёта суммы. Заказ не отправляется. Сервисный сбор (10%) не включён."},
@@ -340,21 +339,35 @@ export default function QRMenu() {
   const ids=new URLSearchParams(window.location.search).getAll('extra_menu')
   return ids.length ? <ExtraPublishedQR id={ids.length===1?ids[0]:''}/> : <StandardQRMenu/>
 }
-function StandardQRMenu() {
+function guestLanguage(){
+  const savedLanguage=window.localStorage.getItem("rms-qr-language");
+  if(["az","ru","en"].includes(savedLanguage))return savedLanguage;
+  const browserLanguage=(window.navigator.language||"az").toLowerCase();
+  return browserLanguage.startsWith("ru")?"ru":browserLanguage.startsWith("en")?"en":"az";
+}
+export function ExtraPublishedQR({id,draft}){
+  return <ExtraMenuSource id={id} draft={draft} language={draft?"ru":guestLanguage()}>
+    {menu=><StandardQRMenu key={id} independentMenu={menu} menuId={id} preview={Boolean(draft)}/>}
+  </ExtraMenuSource>;
+}
+function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
+  const isIndependent=Boolean(independentMenu);
   const requestedTheme = new URLSearchParams(window.location.search).get("theme");
   const hasRequestedTheme = ["travertine", "paper", "olive", "graphite"].includes(requestedTheme);
-  const [branch, setBranch] = useState("BC1");
-  // QRMenu is the public guest QR entry only; admin never imports it.
+  const [branch, setBranch] = useState(()=>isIndependent?menuId:"BC1");
+  // The private preview uses this same renderer, with an in-memory draft source.
   const approvedMenuDesign = true;
-  const approvedPrefs = useApprovedMenuPrefs(approvedMenuDesign);
+  const approvedPrefs = useApprovedMenuPrefs(approvedMenuDesign, !preview);
   const [designPhoto, setDesignPhoto] = useState(null);
   const branchQuery = new URLSearchParams(window.location.search).getAll("branch");
   const bc5Only = branchQuery.length === 1 && branchQuery[0].trim().toUpperCase() === "BC5";
   const bc4Only = String(branchQuery[0] || "").trim().toUpperCase() === "BC4";
-  const cartOnly = bc4Only || bc5Only;
+  const cartOnly = isIndependent || bc4Only || bc5Only;
+  const bc5Appearance = isIndependent || branch === "BC5";
   // Keep the classic header available without touching branch data or guest preferences.
-  const [builderLive, setBuilderLive] = useState(null);
-  const winterHeader = branch === "BC5" && new URLSearchParams(window.location.search).get("header") !== "classic" && !(builderLive?.winter_featured?.restore_classic === true && builderLive.winter_featured.enabled !== true);
+  const [liveBranchDoc, setBuilderLive] = useState(null);
+  const builderLive = isIndependent ? independentMenu.document : liveBranchDoc;
+  const winterHeader = bc5Appearance && new URLSearchParams(window.location.search).get("header") !== "classic" && !(builderLive?.winter_featured?.restore_classic === true && builderLive.winter_featured.enabled !== true);
   const [bc4Variant, setBc4Variant] = useState("");
   const [bowlCounts,setBowlCounts]=useState({});
   const [table, setTable] = useState("");
@@ -367,9 +380,12 @@ function StandardQRMenu() {
   const [cart, setCart] = useState([]);
   const [notice, setNotice] = useState("");
   const [lastAddedId, setLastAddedId] = useState(null);
-  const [products, setProducts] = useState([]);
+  const [liveBranchProducts, setProducts] = useState([]);
+  const independentProducts=useMemo(()=>isIndependent?qrBuilderOverlay([],builderLive,menuId,{allowNew:true}):null,[isIndependent,builderLive,menuId]);
+  const products=independentProducts||liveBranchProducts;
   const [productTags, setProductTags] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [branchLoading, setLoading] = useState(true);
+  const loading=!isIndependent&&branchLoading;
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState(null);
   const [session, setSession] = useState(null);
@@ -399,24 +415,17 @@ function StandardQRMenu() {
   const [dayPhase, setDayPhase] = useState("day");
   const [scheduleSlot,setScheduleSlot]=useState(qrBakuSlot);
   const bakuHour=Math.floor(scheduleSlot.minute/60);
-  const [language, setLanguage] = useState(() => {
-    const savedLanguage = window.localStorage.getItem("rms-qr-language");
-    if (["az", "ru", "en"].includes(savedLanguage)) return savedLanguage;
-    const browserLanguage = (window.navigator.language || "az").toLowerCase();
-    if (browserLanguage.startsWith("ru")) return "ru";
-    if (browserLanguage.startsWith("en")) return "en";
-    return "az";
-  });
+  const [language, setLanguage] = useState(()=>preview?"ru":guestLanguage());
   const t = uiText[language];
   const dailyQuote = t.quoteLines[(new Date().getDate() - 1) % t.quoteLines.length];
-  const branchName = configuredBranchName || displayBranchName(branch);
+  const branchName = isIndependent ? independentMenu.branch_name : configuredBranchName || displayBranchName(branch);
   const unavailable = useMemo(() => products.filter((item) => item.is_available === false || item.is_stopped).map((item) => item.id), [products]);
   const localizeCurrentProduct = (product) => qrBuilderLocalize(product, product.bc4Projected ? localizeBC4(product, language) : localizeProduct(product, language), language);
   const displaySchedule=useMemo(()=>cleanQrDisplaySchedule(builderLive?.display_schedule),[builderLive]);
   const productDisplay=useMemo(()=>new Map(products.map(p=>[p.id,qrProductDisplay(displaySchedule,p,qrIsScheduledNovelty(p,productTags,isNewProduct),scheduleSlot)])),[products,productTags,displaySchedule,scheduleSlot]);
   const scheduledProducts=useMemo(()=>products.filter(p=>productDisplay.get(p.id)?.visible),[products,productDisplay]);
   const localizedProducts = useMemo(() => scheduledProducts.map(localizeCurrentProduct), [scheduledProducts, language]);
-  const winterFeature=winterHeader?qrWinterFeatured(scheduledProducts,builderLive?.winter_featured,language,unavailable):null;
+  const winterFeature=winterHeader?qrWinterFeatured(scheduledProducts,builderLive?.winter_featured,language,unavailable,isIndependent?{allowAnyBranch:true}:undefined):null;
   const featuredImage=winterFeature?.image;
   const [loadedFeaturedImage,setLoadedFeaturedImage]=useState(null);
   useEffect(()=>{
@@ -428,9 +437,11 @@ function StandardQRMenu() {
     return()=>{active=false;};
   },[featuredImage]);
   const featuredWinter=featuredImage&&loadedFeaturedImage===featuredImage?winterFeature:null;
+  const independentHero=isIndependent?(products.find(p=>p.image==="/menu/starter-cappuccino.jpg")?.image||products.find(p=>p.image)?.image||"/menu/starter-cappuccino.jpg"):null;
+  const winterHeroImage=featuredWinter?.image||independentHero;
 
   const baseCartLabels = bc4CopyOnly[language] || bc4CopyOnly.ru;
-  const bc4Labels = bc5Only ? {...baseCartLabels,cart:({
+  const bc4Labels = bc5Only || isIndependent ? {...baseCartLabels,cart:({
     ru:"Корзина для расчёта суммы. Заказ не отправляется.",
     az:"Səbət yalnız məbləği hesablamaq üçündür. Sifariş göndərilmir.",
     en:"Use the cart to calculate your total. Orders are not sent."
@@ -455,17 +466,18 @@ function StandardQRMenu() {
     };
   }, []);
   useEffect(() => {
-    window.localStorage.setItem("rms-qr-language", language);
-    document.documentElement.lang = language;
+    if(!preview){window.localStorage.setItem("rms-qr-language", language);document.documentElement.lang = language;}
     setCart((current) => current.map(localizeCurrentProduct));
     setSelectedProduct((current) => current ? localizeCurrentProduct(current) : current);
   }, [language]);
   useEffect(() => {
+    if(isIndependent)return;
     const params = new URLSearchParams(window.location.search);
     setBranch(bc5Only ? "BC5" : bc4Only ? "BC4" : params.get("branch") || "BC1");
     setTable(params.get("table") || "");
   }, []);
   useEffect(() => {
+    if(isIndependent)return;
     let active = true;
     setLoading(true);
     setConfiguredBranchName("");
@@ -537,6 +549,7 @@ function StandardQRMenu() {
     return () => { active = false; };
   }, [branch]);
   useEffect(() => {
+    if(isIndependent)return;
     let active = true;
     supabase.from("rms_qr_info").select("branch_id,wifi_name,wifi_password,working_hours,instagram").eq("branch_id", branch).maybeSingle().then(({ data }) => {
       if (active) setBranchInfo(data || null);
@@ -544,6 +557,7 @@ function StandardQRMenu() {
     return () => { active = false; };
   }, [branch]);
   useEffect(() => {
+    if(isIndependent)return;
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, current) => {
       setSession(current);
       if (current) window.setTimeout(loadProfile, 0); else setProfile(null);
@@ -565,7 +579,7 @@ function StandardQRMenu() {
     return () => window.clearInterval(timer);
   }, [order?.public_token, order?.status]);
   useEffect(() => {
-    if ((new URLSearchParams(window.location.search).get("branch") || "BC1") === "BC1") {
+    if (!isIndependent && (new URLSearchParams(window.location.search).get("branch") || "BC1") === "BC1") {
       return startBakuWeather((next, status) => { setWeather(next); setWeatherStatus(status); });
     }
     let active = true;
@@ -1064,7 +1078,7 @@ function StandardQRMenu() {
     if (!error && data) setOrder(Array.isArray(data) ? data[0] || null : data);
   }
   async function sendOrder() {
-    if (cartOnly || branch === "BC4" || !cart.length || busy) return;
+    if (isIndependent || cartOnly || branch === "BC4" || !cart.length || busy) return;
     if (!table) return flash(t.scanTable);
     setBusy(true);
     const { data, error } = await supabase.rpc("qr_create_order", {
@@ -1113,6 +1127,7 @@ function StandardQRMenu() {
     flash("\u0412\u0445\u043E\u0434 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D");
   }
   async function callWaiter(kind = "waiter") {
+    if(isIndependent)return;
     const { error } = await supabase.rpc("qr_create_waiter_call", {
       p_branch_code: branch,
       p_table_code: table,
@@ -1138,6 +1153,7 @@ function StandardQRMenu() {
   const recommendationQty = mealRecommendation ? cart.find((line) => line.id === mealRecommendation.product.id)?.qty || 0 : 0;
   const bc1Browse = (approvedMenuDesign || branch === "BC1") && screen === "menu";
   function navigateBc1(next) {
+    if(preview){setScreen(next);return;}
     if (screen === "menu") browseScrollRef.current = window.scrollY;
     setScreen(next);
     window.requestAnimationFrame(() => window.scrollTo({ top: next === "menu" ? browseScrollRef.current : 0, behavior: "instant" }));
@@ -1158,13 +1174,13 @@ function StandardQRMenu() {
     onClick={() => approvedMenuDesign || branch === "BC1" ? navigateBc1(id) : setScreen(id)}
   >{fixedGuestNavigation && React.createElement(qrGuestIcons[id], { size: 20, "aria-hidden": true })}{label}</button>)}
       </nav>;
-  return <main data-bc5-menu={branch === "BC5" ? "true" : undefined} data-approved-qr-design={approvedMenuDesign ? "true" : undefined} data-bc1-browse={fixedGuestNavigation ? screen : undefined} data-motion-phase={branch === "BC1" ? dayPhase : undefined} className={`app-shell theme-${visualThemePhase} weather-theme-${atmosphere} menu-view-${menuView} menu-background-${backgroundTheme}`}>
-      <header className={`hero qr-premium-hero${approvedMenuDesign || branch === "BC1" ? " qr-header-graphite-glass" : ""}${winterHeader ? " qr-bc5-winter" : ""}${featuredWinter ? " qr-bc5-winter-featured" : ""}`}>
-        {winterHeader ? <div className="qr-winter-art" aria-hidden="true">{featuredWinter&&<ProgressiveMenuPhoto mode="hero" className="qr-winter-featured-image" src={featuredWinter.image} alt="" />}</div> : <div className="hero-sky" aria-hidden="true">
+  return <main data-bc5-menu={bc5Appearance ? "true" : undefined} data-qr-extra-preview={preview?"true":undefined} data-independent-qr={isIndependent?"true":undefined} data-approved-qr-design={approvedMenuDesign ? "true" : undefined} data-bc1-browse={fixedGuestNavigation ? screen : undefined} data-motion-phase={branch === "BC1" ? dayPhase : undefined} className={`app-shell theme-${visualThemePhase} weather-theme-${atmosphere} menu-view-${menuView} menu-background-${backgroundTheme}`}>
+      <header className={`hero qr-premium-hero${approvedMenuDesign || branch === "BC1" ? " qr-header-graphite-glass" : ""}${winterHeader ? " qr-bc5-winter" : ""}${winterHeader&&winterHeroImage ? " qr-bc5-winter-featured" : ""}`}>
+        {winterHeader ? <div className="qr-winter-art" aria-hidden="true">{winterHeroImage&&<ProgressiveMenuPhoto mode="hero" className="qr-winter-featured-image" src={winterHeroImage} alt="" />}</div> : <div className="hero-sky" aria-hidden="true">
           {weatherOffer && <WeatherVisual kind={weatherOffer.kind} phase={dayPhase} />}
         </div>}
         <div className="hero-topline">
-          <div className="brand-mark">BARISTA<span>&amp;</span>CHEF</div>
+          <div className="brand-mark">{isIndependent?branchName:<>BARISTA<span>&amp;</span>CHEF</>}</div>
           <div className="language-switch" role="group" aria-label="Language selection">
             <button className={language === "az" ? "active" : ""} onClick={() => setLanguage("az")}>AZ</button>
             <button className={language === "ru" ? "active" : ""} onClick={() => setLanguage("ru")}>RU</button>
@@ -1173,8 +1189,8 @@ function StandardQRMenu() {
         </div>
         <div className="hero-reference-copy">
           {!approvedMenuDesign && <div className="hero-reference-kicker">{t.quote}</div>}
-          {winterHeader && <div className="qr-winter-brand">BARISTA &amp; CHEF</div>}
-          <div className="hero-reference-title">{winterHeader ? featuredWinter ? featuredWinter.full !== undefined ? <span style={{whiteSpace:'pre-wrap'}}>{featuredWinter.full}</span> : <>{featuredWinter.first}<br />{featuredWinter.second}</> : <>
+          {winterHeader && <div className="qr-winter-brand">{isIndependent?branchName:"BARISTA & CHEF"}</div>}
+          <div className="hero-reference-title">{winterHeader ? featuredWinter ? featuredWinter.full !== undefined ? <span style={{whiteSpace:'pre-wrap'}}>{featuredWinter.full}</span> : <>{featuredWinter.first}<br />{featuredWinter.second}</> : isIndependent?t.menu:<>
             {language === "ru" ? <>Согреваем зиму<br />с глинтвейном</> : language === "en" ? <>Warm up this winter<br />with mulled wine</> : <>Glintveynlə<br />qışı isidək</>}
           </> : (t.quoteLines?.[new Date().getDate() % t.quoteLines.length] || "У дня должен быть вкус.")}</div>
           </div>
@@ -1226,7 +1242,7 @@ function StandardQRMenu() {
     const tags = tagsForProduct(product, product.menuBuilderTags ?? productTags[product.id]);
     return <article className={`product-card ${isStopped ? "stopped" : ""}`} key={product.id}>
                   <button className="food-photo" style={photoStyle(product)} type="button" onClick={() => openProduct(product)} aria-describedby={tags.length ? `qr-tags-${product.id}` : undefined} aria-label={`${t.openPhoto}: ${product.name}`}>
-                    {product.image ? <ProgressiveMenuPhoto backdrop className={photoClass(product)} src={product.image} alt={product.name} loading="lazy" onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
+                    {product.image ? <ProgressiveMenuPhoto backdrop className={photoClass(product)} src={product.image} alt={product.name} loading="lazy" onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">{isIndependent?"QR":"B&C"}</span>}
                     {product.image && <span className="zoom-hint">{t.zoom}</span>}
                     {tags.length > 0 && <span className="qr-product-tags" id={`qr-tags-${product.id}`}>
                       {tags.map(tag => <QRPaperTag key={tag} code={tag}/>)}
@@ -1337,19 +1353,19 @@ function StandardQRMenu() {
           {approvedMenuDesign && <small>{language==="ru"?"Данные о погоде:":language==="az"?"Hava məlumatı:":"Weather data:"} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · {language==="ru"?"Температура округлена":language==="az"?"Temperatur yuvarlaqlaşdırılıb":"Temperature rounded"}</small>}
           <span className="eyebrow">{branchName}</span><h2>{t.information}</h2>
           <div className="info-grid">
-            <article><span>◷</span><div><b>{t.hours}</b><p>{t.schedule}<br />{t.sunday}</p></div></article>
-            <article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>
+            {!isIndependent&&<article><span>◷</span><div><b>{t.hours}</b><p>{t.schedule}<br />{t.sunday}</p></div></article>}
+            {!isIndependent&&<article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>}
             <article><span>◎</span><div><b>{t.branch}</b><p>{branchName}</p></div></article>
-            <article><span>◌</span><div><b>{t.social}</b><p><a href="https://instagram.com/baristachefaz" target="_blank" rel="noreferrer">@baristachefaz</a></p></div></article>
+            {!isIndependent&&<article><span>◌</span><div><b>{t.social}</b><p><a href="https://instagram.com/baristachefaz" target="_blank" rel="noreferrer">@baristachefaz</a></p></div></article>}
           </div>
-          <button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>
+          {!isIndependent&&<button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>}
         </section>}
 
       {selectedProduct && <div ref={productModalRef} className={`product-modal${approvedMenuDesign || branch === "BC1" ? " bc1-product-detail" : ""} ${isProductClosing ? "is-closing" : ""}`} role="dialog" aria-modal="true" aria-label={selectedProduct.name}>
           {(approvedMenuDesign || branch === "BC1") && <button className="modal-close" onClick={requestCloseProduct} aria-label={t.close}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14" /></svg></button>}
           <article ref={productModalCardRef} className={`product-modal-card ${isProductClosing ? "is-closing" : ""}`} key={selectedProduct.id}>
             <div className="modal-photo" style={photoStyle(selectedProduct)}>
-              {selectedProduct.image ? <ProgressiveMenuPhoto mode="detail" backdrop className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">B&C</span>}
+              {selectedProduct.image ? <ProgressiveMenuPhoto mode="detail" backdrop className={photoClass(selectedProduct)} src={selectedProduct.image} alt={selectedProduct.name} onError={useRecoveredImageFallback} /> : <span className="photo-placeholder">{isIndependent?"QR":"B&C"}</span>}
               {approvedMenuDesign && photoLayers && typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function" && <QRTrufflePhotoLayers
                 language={language} coffee={Boolean(coffeeLayers)} disabled={isProductClosing} onOpen={trigger=>setDesignPhoto({
                   source:photoLayers,label:selectedProduct.name,coffeeCutaway:coffeeLayers?.drink,trigger,fit:"contain"
@@ -1432,7 +1448,7 @@ function StandardQRMenu() {
       </button>}
 
       {cartCount > 0 && screen === "menu" && <button className="floating-cart" onClick={() => setScreen("cart")}><span>{cartCount} {t.items}</span><b>{money(cartTotal)} →</b></button>}
-      <footer><span>Powered by</span><b>RMS PRO</b><small>QR Menu + Loyalty</small></footer>
+      <footer><span>Powered by</span><b>RMS PRO</b><small>{isIndependent?"QR Menu":"QR Menu + Loyalty"}</small></footer>
     </main>;
 }
 function getLunarPhase(date = new Date()) {
