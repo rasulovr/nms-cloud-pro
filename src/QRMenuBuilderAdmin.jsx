@@ -12,16 +12,28 @@ import QRPositionPhoto from './QRPositionPhoto';
 import QRMenuCodePrint, { QR_CODE_LABEL } from './QRMenuCodePrint';
 import QROpeningOfferPreview from './QROpeningOfferPreview';
 import QRDisplayScheduleEditor from './QRDisplayScheduleEditor';
-import {qrIsScheduledNovelty} from './qrDisplaySchedule.mjs';
+import {cleanQrDisplaySchedule,qrCategoryBaseOrder,qrIsScheduledNovelty} from './qrDisplaySchedule.mjs';
+import starterDocument from './qrStarterPreview.json';
 import {qrPositionEffectiveImage,qrPositionPhotoEdit} from './qrPositionPhoto.mjs';
 import {qrBuilderCanRemoveCategory,qrBuilderCategorySources,qrBuilderDeleteCategory,qrBuilderArchivedCategoryIds,qrBuilderRestoreSourceCategory} from './qrMenuCategoryDeletion.mjs';
 import {productFactsKey,productFactsForm,parseProductFacts,qrProductFacts} from './qrProductFacts.mjs';
 
 const ExtraGuestPreview=React.lazy(()=>import('./QRMenu').then(m=>({default:m.ExtraPublishedQR})));
+const BranchGuestPreview=React.lazy(()=>import('./QRMenu').then(m=>({default:m.QRBranchPreview})));
+const starterDraft=cleanQrBuilder(starterDocument);
+export function QRStarterPreview({name,label}){
+  return <section className="card span-2 qr-builder qb-studio" aria-label={label+': '+name}>
+    <h3>{label}: {name}</h3>
+    <React.Suspense fallback={<RmsLoading label="Загрузка предпросмотра…"/>}>
+      <ExtraGuestPreview id="starter-preview" draft={{branch_name:name,document:starterDraft}}/>
+    </React.Suspense>
+  </section>;
+}
 const locales=qrBuilderLanguages;
 const workspaceSections=[
-  {id:'items',label:'Позиции',icon:ListChecks},
+  {id:'preview',label:'Предпросмотр',icon:Image},
   {id:'categories',label:'Категории',icon:Layers},
+  {id:'items',label:'Позиции',icon:ListChecks},
   {id:'schedule',label:'Расписание показа',icon:CalendarClock},
   {id:'offer',label:'Спецпредложение',icon:Megaphone},
   {id:'winter',label:'Шапки',icon:Image},
@@ -78,7 +90,7 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
         <a className="qb-guest-link" href={printConfig?.getUrl?.(branch)||('/qr-menu?branch='+encodeURIComponent(branch))} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
       </div>
     </header>
-    {canEdit ? <BranchBuilder key={branch} branch={branch} extraMenu={extraMenu} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
+    {canEdit ? <BranchBuilder key={branch} branch={branch} extraMenu={extraMenu} branchName={printBranch?.name} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
       <div className="qb-workspace">
         <nav className="qb-studio-nav" aria-label="Конструктор">
           <button type="button" className="qb-nav-button" aria-pressed="true"><ScanLine size={17} aria-hidden="true"/><span>{QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/></button>
@@ -87,13 +99,13 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
       </div>}
   </section>;
 }
-function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
+function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
   const [base,setBase]=useState([]),[oldTags,setOldTags]=useState({});
   const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
   const [loadingMenu,setLoadingMenu]=useState(true),[loadAttempt,setLoadAttempt]=useState(0);
   const [scheduleCategory,setScheduleCategory]=useState('');
-  const [tab,setTab]=useState(()=>extraMenu?.previewFirst?'preview':'items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
+  const [tab,setTab]=useState('preview'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
   const [editId,setEditId]=useState(''),[edit,setEdit]=useState(blank);
   const editorForm=useRef(null);
@@ -106,6 +118,8 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
   },[tab,editId]);
   const [photoBusy,setPhotoBusy]=useState(false);
   const [categoryView,setCategoryView]=useState(''),[reorder,setReorder]=useState(null);
+  const [categoryOrder,setCategoryOrder]=useState(null);
+  const [categoryForm,setCategoryForm]=useState(false);
   const [deleteIntent,setDeleteIntent]=useState(null);
   const [dragging,setDragging]=useState(''),[over,setOver]=useState('');
   useEffect(()=>{
@@ -150,12 +164,22 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
   const scheduleOffers=[['opening','Заставка при открытии QR'],...(branch==='BC1'?[['williams-pineapple','Williams + Ананас'],['croissant-cappuccino','Круассан + капучино']]:[])];
   const [filter,setFilter]=useState('');
   const matching=qrBuilderApplyOrder(products,doc).filter(p=>(!filter||p.category===filter)&&(!search||[p.name,cats.get(p.category)].some(x=>String(x||'').toLocaleLowerCase('ru').includes(search.trim().toLocaleLowerCase('ru')))));
-  const activeCategory=cats.has(categoryView)?categoryView:(cats.keys().next().value||'');
+  const categoryIds=qrCategoryBaseOrder([...cats.keys()],categoryOrder??doc.display_schedule.category_order);
+  const activeCategory=cats.has(categoryView)?categoryView:'';
+  const hasUnstoredOrder=Boolean(reorder||categoryOrder);
   const visibleCategoryProducts=qrBuilderApplyOrder(products.filter(p=>p.category===activeCategory),reorder?{order:{[activeCategory]:reorder}}:doc);
   const canRemoveCategory=qrBuilderCanRemoveCategory(doc,base,activeCategory);
-  const pendingDelete=deleteIntent?.source===activeCategory?deleteIntent:null;
+  const pendingDelete=activeCategory&&deleteIntent?.source===activeCategory?deleteIntent:null;
   const deleteDestinations=pendingDelete?[...cats].filter(([id])=>id!==activeCategory):[];
-  function chooseCategory(id){setCategoryView(id);setReorder(null);setDragging('');setOver('');setDeleteIntent(null);}
+  function chooseCategory(id){setCategoryView(id);setReorder(null);setDragging('');setOver('');setDeleteIntent(null);setCategoryForm(false);setCategoryId('');setCatNames({});}
+  function moveCategory(from,to){
+    const next=qrBuilderMoveRow(categoryIds,from,to);
+    if(next!==categoryIds)setCategoryOrder(next);
+    setDragging('');setOver('');
+  }
+  async function saveCategoryOrder(){
+    if(categoryOrder&&await write({...doc,display_schedule:cleanQrDisplaySchedule({...doc.display_schedule,category_order:categoryOrder})}))setCategoryOrder(null);
+  }
   function showCategoryItem(p){openItem(p);setFilter(activeCategory);setSearch('');setTab('items');}
   function moveRow(from,to){
     const ids=visibleCategoryProducts.map(p=>p.id);
@@ -274,14 +298,14 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
         {!loadingMenu&&<span className="qb-pub-state" data-pending={pendingRevision}><span aria-hidden="true"/>{stateLabel}</span>}
         {loaded&&<span className="qb-command-count">{products.length} поз. · {cats.size} кат.</span>}
       </div>
-      <button type="button" className="small primary qb-publish" disabled={!loaded||busy||Boolean(reorder)||Boolean(pendingDelete)||!pendingRevision} onClick={()=>write(doc,true)}>
+      <button type="button" className="small primary qb-publish" disabled={!loaded||busy||hasUnstoredOrder||Boolean(pendingDelete)||!pendingRevision} onClick={()=>write(doc,true)}>
         <CloudUpload size={17} aria-hidden="true"/> Опубликовать {extraMenu?.name||branch}
       </button>
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {(extraMenu?[{id:'preview',label:'Предпросмотр',icon:Image},...workspaceSections]:workspaceSections).filter(x=>(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
-          disabled={busy||Boolean(reorder)&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');setTab(id);}}>
+        {workspaceSections.filter(x=>(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+          disabled={busy||hasUnstoredOrder&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');if(id==='categories'&&!hasUnstoredOrder)chooseCategory('');setTab(id);}}>
           <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}
         <p>Сохраняй правки в черновик. Гости увидят их только после публикации.</p>
@@ -290,22 +314,50 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
         <div role={!loaded&&status?'alert':'status'} className="qb-status" data-has-message={Boolean(status)}>{status}</div>
         {loadingMenu&&<RmsLoading label="Загрузка меню…"/>}
         {extraMenu&&!loaded&&!loadingMenu&&<button type="button" className="small" onClick={()=>setLoadAttempt(n=>n+1)}>Повторить загрузку</button>}
-    {loaded&&tab==='preview'&&extraMenu&&<React.Suspense fallback={<RmsLoading label="Загрузка предпросмотра…"/>}>
-      <ExtraGuestPreview id={branch} draft={{branch_name:extraMenu.name,document:doc}}/>
+    {loaded&&tab==='preview'&&<React.Suspense fallback={<RmsLoading label="Загрузка предпросмотра…"/>}>
+      {extraMenu?<ExtraGuestPreview id={branch} draft={{branch_name:extraMenu.name,document:doc}}/>:
+        <BranchGuestPreview branch={branch} draft={doc} name={branchName}/>}
     </React.Suspense>}
     {tab==='qr-code'&&printPanel}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}
-    {loaded&&tab==='categories'&&<><form className="qb-form" onSubmit={saveCategory}><h4>{categoryId?'Редактировать свою категорию':'Новая категория'}</h4>
+    {loaded&&tab==='categories'&&<>
+      {!activeCategory&&<section className="qb-form" aria-label="Список категорий">
+        <div className="qb-toolbar"><h4>Все категории · {categoryIds.length}</h4>
+          <button type="button" className="small" disabled={busy||hasUnstoredOrder} onClick={()=>{setCategoryForm(!categoryForm);setCategoryId('');setCatNames({});}}><Plus size={16} aria-hidden="true"/> Новая категория</button>
+        </div>
+        {categoryIds.length>1&&<p className="qb-order-help">Перетащи категорию или используй стрелки. Нажми на название, чтобы открыть её позиции.</p>}
+        {categoryOrder&&<div className="qb-toolbar">
+          <button type="button" className="small primary" disabled={busy} onClick={saveCategoryOrder}>Сохранить порядок категорий</button>
+          <button type="button" className="small" disabled={busy} onClick={()=>setCategoryOrder(null)}>Отменить перестановку</button>
+        </div>}
+        <ol className="qb-list qb-order-list qb-category-list">{categoryIds.map((id,index)=><li key={id} data-dragging={dragging===id} data-over={over===id&&dragging!==id}
+          onDragOver={e=>{if(dragging){e.preventDefault();e.dataTransfer.dropEffect='move';setOver(id);}}}
+          onDrop={e=>{if(dragging){e.preventDefault();moveCategory(dragging,id);}}}>
+          <span className="qb-order-grip" draggable={!busy&&categoryIds.length>1} title="Тяни вверх или вниз"
+            onDragStart={e=>{e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';setDragging(id);}}
+            onDragEnd={()=>{setDragging('');setOver('');}}><GripVertical size={18} aria-hidden="true"/></span>
+          <span className="qb-order-index">{index+1}</span>
+          <button type="button" className="qb-category-open qb-order-name" disabled={busy||hasUnstoredOrder} onClick={()=>chooseCategory(id)}>
+            <span><b>{cats.get(id)}</b><small>{products.filter(p=>p.category===id).length} поз.</small></span><ChevronRight size={16} aria-hidden="true"/>
+          </button>
+          <div className="qb-order-buttons">
+            <button type="button" className="small" aria-label={'Поднять категорию: '+cats.get(id)} disabled={busy||index===0} onClick={()=>moveCategory(id,categoryIds[index-1])}><ArrowUp size={15}/></button>
+            <button type="button" className="small" aria-label={'Опустить категорию: '+cats.get(id)} disabled={busy||index===categoryIds.length-1} onClick={()=>moveCategory(id,categoryIds[index+1])}><ArrowDown size={15}/></button>
+          </div>
+        </li>)}</ol>
+        {!categoryIds.length&&<p>Категорий пока нет.</p>}
+      </section>}
+      {categoryForm&&<form className="qb-form" onSubmit={saveCategory}><h4>{categoryId?'Редактировать свою категорию':'Новая категория'}</h4>
       <Localized label="Название" value={catNames} onChange={setCatNames} limit={100}/>
-      <div><button type="submit" className="small primary" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)}>Сохранить в черновик</button>{categoryId&&<button type="button" className="small" onClick={()=>{setCategoryId('');setCatNames({});}}>Отмена</button>}</div></form>
-      {archivedCategories.length>0&&<details className="qb-form"><summary>Убранные пустые категории ({archivedCategories.length})</summary>
-        {archivedCategories.map(([id,name])=><div className="qb-row" key={id}><span>{name}</span><button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={async()=>{if(await write(qrBuilderRestoreSourceCategory(doc,id)))chooseCategory(id);}}>Восстановить</button></div>)}
+      <div><button type="submit" className="small primary" disabled={busy||hasUnstoredOrder||Boolean(pendingDelete)}>Сохранить в черновик</button><button type="button" className="small" onClick={()=>{setCategoryForm(false);setCategoryId('');setCatNames({});}}>Отмена</button></div></form>}
+      {!activeCategory&&archivedCategories.length>0&&<details className="qb-form"><summary>Убранные пустые категории ({archivedCategories.length})</summary>
+        {archivedCategories.map(([id,name])=><div className="qb-row" key={id}><span>{name}</span><button type="button" className="small" disabled={busy||hasUnstoredOrder||Boolean(pendingDelete)} onClick={async()=>{if(await write(qrBuilderRestoreSourceCategory(doc,id)))chooseCategory(id);}}>Восстановить</button></div>)}
       </details>}
-      <section className="qb-form qb-category-items" aria-label="Позиции в категории">
-        <div className="qb-toolbar"><label>Категория<select value={activeCategory} disabled={busy||Boolean(reorder)} onChange={e=>chooseCategory(e.target.value)}>{[...cats].map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label>
+      {activeCategory&&<section className="qb-form qb-category-items" aria-label="Позиции в категории">
+        <div className="qb-toolbar"><button type="button" className="small" disabled={busy||hasUnstoredOrder} onClick={()=>chooseCategory('')}>← Все категории</button>
           {activeCategory&&<button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>{setScheduleCategory(activeCategory);setTab('schedule');}}>Время показа</button>}
-          {doc.categories[activeCategory]&&<button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>{setCategoryId(activeCategory);setCatNames(doc.categories[activeCategory].names);}}>Редактировать название</button>}
+          {doc.categories[activeCategory]&&<button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>{setCategoryForm(true);setCategoryId(activeCategory);setCatNames(doc.categories[activeCategory].names);}}>Редактировать название</button>}
           <button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)||!activeCategory} onClick={()=>{setFilter(activeCategory);setSearch('');openItem({id:'new',category:activeCategory});setTab('items');}}>+ Позиция в категории</button>
           {activeCategory&&<button type="button" className="small qb-delete-action" disabled={busy||Boolean(reorder)||!canRemoveCategory||Boolean(pendingDelete)} aria-describedby={!canRemoveCategory?'qb-category-protected':undefined} onClick={()=>setDeleteIntent({source:activeCategory,destination:''})}>Удалить категорию</button>}</div>
         {activeCategory&&!canRemoveCategory&&<p className="qb-order-help" id="qb-category-protected">Из исходной категории сначала нужно перенести все позиции, включая скрытые. После этого её можно убрать.</p>}
@@ -333,7 +385,7 @@ function BranchBuilder({branch,extraMenu,printPanel,printLabel}){
           <button type="button" className="small" aria-label={p.name+': ниже'} disabled={busy||Boolean(pendingDelete)||index===visibleCategoryProducts.length-1} onClick={()=>moveRow(p.id,visibleCategoryProducts[index+1].id)}><ArrowDown size={15}/></button></div>
           <button type="button" className="small" disabled={busy||Boolean(reorder)||Boolean(pendingDelete)} onClick={()=>showCategoryItem(p)}>Редактировать</button></li>)}</ol>
         {reorder&&<div className="qb-toolbar"><button type="button" className="small primary" disabled={busy} onClick={saveOrder}>Сохранить порядок в черновик</button><button type="button" className="small" disabled={busy} onClick={()=>setReorder(null)}>Отменить перестановку</button></div>}
-      </section></>}
+      </section>}</>}
     {loaded&&tab==='items'&&<><div className="qb-item-tools"><label><span><Search size={14} aria-hidden="true"/> Поиск позиции</span><input type="search" placeholder="Название блюда или категория" value={search} onChange={e=>{setSearch(e.target.value);setLimit(35);}}/></label><label>Категория<select value={filter} onChange={e=>{setFilter(e.target.value);setLimit(35);}}><option value="">Все категории</option>{[...cats].map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label><button className="small primary" type="button" onClick={()=>openItem()}><Plus size={16} aria-hidden="true"/> Новая позиция</button></div>
       {editId&&<form className="qb-form qb-item-editor" tabIndex={-1} ref={editorForm} onSubmit={saveItem}><h4>{editId==='new'?'Новая позиция':qrBuilderText(edit.names,'ru')}</h4>
         <Localized label="Название" value={edit.names} onChange={names=>setEdit({...edit,names})}/>

@@ -10,13 +10,19 @@ const html=(guest)=>`<meta charset="utf-8"><meta name="viewport" content="width=
   import React from '/node_modules/.vite/deps/react.js';
   import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
   import View from '/src/${guest?'QRMenu':'QRMenuBuilderAdmin'}.jsx';
-  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(View));
+  ${guest?'':"import {QRStarterPreview} from '/src/QRMenuBuilderAdmin.jsx';"}
+  const params=new URLSearchParams(location.search), branch=params.get('fixtureBranch')||'BC5';
+  const extra=params.get('fixtureExtra');
+  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(params.has('starter')?QRStarterPreview:View,params.has('starter')?{name:'Стартовое меню',label:'Предпросмотр'}:extra?{initialBranch:extra,extraMenu:{id:extra,name:'Тестовое меню'}}:{initialBranch:branch}));
 </script>`;
 const vite=await createServer({appType:'custom',server:{host:'127.0.0.1',port:0,hmr:false},optimizeDeps:{include:['react','react-dom/client']},plugins:[{name:'qr-fixture',configureServer(server){
   server.middlewares.use(async(req,res,next)=>{const path=req.url.split('?')[0];if(!['/fixture-admin','/fixture-menu'].includes(path))return next();res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await server.transformIndexHtml(req.url,html(path==='/fixture-menu')));});
 }}]});
 const rows=projectBC5(JSON.parse(readFileSync(new URL('../src/bc5InPlaceCatalogue.json',import.meta.url))));
 let draft={revision:0,document:emptyQrBuilder()},live=null;
+const extraId='ab7a06c4-a585-498a-80aa-61e8214994bd';
+const extras=JSON.parse(readFileSync(new URL('../src/qrStarterPreview.json',import.meta.url)));
+const menuWrites=[];
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
  await vite.listen();
@@ -25,6 +31,9 @@ try{
  await context.route('https://qr-order-fixture.supabase.co/**',async route=>{
    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1);
    let json=[];
+   if(route.request().method()==='POST'&&!['rms_qr_builder_save','rms_extra_qr_read','qr_get_public_menu'].includes(endpoint))menuWrites.push(endpoint);
+   if(endpoint==='rms_extra_qr_read')json=[{document:extras,revision:1,live_revision:0}];
+   if(endpoint==='qr_get_public_menu')json=[{id:'bc2-test-bun',name:'Сэндвич BC2',category:'Завтраки',price:6,is_available:true}];
    if(endpoint==='rms_qr_builder_save'){
      const q=route.request().postDataJSON();
      assert.equal(q.p_branch,'BC5');assert.equal(q.p_revision,draft.revision);
@@ -39,11 +48,25 @@ try{
  const page=await context.newPage();
  const issues=[];page.on('pageerror',e=>issues.push(e.message));
  await page.goto(url+'/fixture-admin');
- await page.getByRole('button',{name:'Категории',exact:true}).click();
+ const nav=page.getByRole('navigation',{name:'Конструктор'});
+ assert.deepEqual((await nav.getByRole('button').allTextContents()).slice(0,3),['Предпросмотр','Категории','Позиции']);
+ assert.equal(await nav.getByRole('button',{name:'Предпросмотр'}).getAttribute('aria-pressed'),'true');
+ await page.locator('[data-qr-extra-preview][data-bc5-menu] .product-card').first().waitFor();
+ await nav.getByRole('button',{name:'Категории',exact:true}).click();
+ const categoryList=page.getByRole('region',{name:'Список категорий'});
+ assert.equal(await page.getByRole('region',{name:'Позиции в категории'}).count(),0);
+ const initialCats=await categoryList.locator('.qb-category-open b').allTextContents();
+ assert.ok(initialCats.length>1);
+ await categoryList.getByRole('button',{name:'Опустить категорию: '+initialCats[0],exact:true}).click();
+ await categoryList.getByRole('button',{name:'Сохранить порядок категорий'}).click();
+ await page.getByText('Черновик сохранён.',{exact:true}).waitFor();
+ assert.deepEqual((await categoryList.locator('.qb-category-open b').allTextContents()).slice(0,2),[initialCats[1],initialCats[0]]);
+ assert.ok(draft.document.display_schedule.category_order.length>1);
+ assert.equal(live,null);
  const pane=page.getByRole('region',{name:'Позиции в категории'});
  const head=rows.find(x=>rows.filter(y=>x.category===y.category).length>3);
  const baseline=rows.filter(x=>x.category===head.category);
- await pane.locator('select').selectOption(head.category);
+ await categoryList.locator('.qb-category-open').filter({hasText:head.categoryNames.ru}).first().click();
  const list=()=>pane.locator('.qb-order-name b').allTextContents();
  assert.equal((await list())[0],baseline[0].name);
  const li=pane.locator('li');
@@ -52,11 +75,14 @@ try{
  await pane.getByRole('button',{name:'Сохранить порядок в черновик'}).click();
  await page.getByText('Черновик сохранён.',{exact:true}).waitFor();
  assert.deepEqual(draft.document.order[head.category].slice(0,3),[baseline[1].id,baseline[2].id,baseline[0].id]);
+ await pane.getByRole('button',{name:'Все категории'}).click();
+ await categoryList.getByRole('button',{name:'Новая категория'}).click();
  await page.locator('.qb-languages input').first().fill('Тестовая категория');
  await page.getByRole('button',{name:'Сохранить в черновик',exact:true}).click();
  await pane.getByText('Тестовая категория · 0').waitFor();
  const newCat=Object.keys(draft.document.categories)[0];
- await pane.locator('select').selectOption(head.category);
+ await pane.getByRole('button',{name:'Все категории'}).click();
+ await categoryList.locator('.qb-category-open').filter({hasText:head.categoryNames.ru}).first().click();
  await li.nth(2).getByRole('button',{name:'Редактировать'}).click();
  const item=page.locator('form.qb-form');
  assert.equal(await item.getByLabel('Категория').inputValue(),head.category);
@@ -87,6 +113,19 @@ try{
  await guest.getByRole('button',{name:new RegExp(head.categoryNames.ru,"iu")}).click();
  const products=await cards.locator('h3').allTextContents();
  assert.deepEqual(products.slice(0,2).map(x=>x.toLocaleLowerCase('ru')),[baseline[1].name.toLocaleLowerCase('ru'),baseline[2].name.toLocaleLowerCase('ru')]);
+ for(const suffix of ['?fixtureBranch=BC2','?fixtureBranch=BC4','?fixtureExtra='+extraId,'?starter=1']){
+   const other=await context.newPage();other.on('pageerror',e=>issues.push(e.message));
+   await other.goto(url+'/fixture-admin'+suffix);
+   await other.locator('[data-qr-extra-preview] .product-card').first().waitFor();
+   if(suffix.includes('fixtureExtra')||suffix.includes('starter')){
+     assert.equal(await other.locator('[data-independent-qr] .product-card').count(),8);
+   }else if(suffix.includes('BC2')){
+     assert.match(await other.locator('[data-qr-extra-preview] .product-card').first().textContent(),/Сэндвич BC2/i);
+   }
+   assert.equal(await other.getByRole('button',{name:'Loyalty',exact:true}).count(),0);
+   await other.close();
+ }
+ assert.deepEqual(menuWrites,[]);
  assert.deepEqual(issues,[]);
  console.log('PASS real builder & QR components: same-size tags, drag, category creation and move, save/publish isolation, published chapter order, no runtime errors');
 }finally{await browser.close();await vite.close();}

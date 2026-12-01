@@ -181,3 +181,14 @@
   .qb-studio .qb-offer-layout{grid-template-columns:minmax(0,1fr)}
   .qb-studio .qb-offer-preview{grid-row:1}
 }
+
+.qb-category-list .qb-category-open {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-width:0;width:100%;padding:6px 4px;text-align:left;
+  background:transparent;border:0;border-radius:6px;color:inherit;cursor:pointer;
+}
+.qb-category-list .qb-category-open:disabled {cursor:default;}
+.qb-category-list .qb-category-open:not(:disabled):hover {background:#edf3f8;}
+.qb-category-list .qb-category-open:focus-visible {outline:2px solid #446d97;outline-offset:2px;}
+.qb-category-list .qb-category-open span {display:flex;flex-direction:column;gap:2px;}
+.qb-category-list .qb-category-open svg {flex:none;}

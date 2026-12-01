@@ -350,23 +350,27 @@ export function ExtraPublishedQR({id,draft}){
     {menu=><StandardQRMenu key={id} independentMenu={menu} menuId={id} preview={Boolean(draft)}/>}
   </ExtraMenuSource>;
 }
-function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
+export function QRBranchPreview({branch,draft,name}){
+  return <StandardQRMenu key={branch} branchPreview={{branch,draft,name}} preview/>;
+}
+function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPreview=null}={}) {
   const isIndependent=Boolean(independentMenu);
   const requestedTheme = new URLSearchParams(window.location.search).get("theme");
   const hasRequestedTheme = ["travertine", "paper", "olive", "graphite"].includes(requestedTheme);
-  const [branch, setBranch] = useState(()=>isIndependent?menuId:"BC1");
+  const [branch, setBranch] = useState(()=>isIndependent?menuId:(branchPreview?.branch||"BC1"));
   // The private preview uses this same renderer, with an in-memory draft source.
   const approvedMenuDesign = true;
   const approvedPrefs = useApprovedMenuPrefs(approvedMenuDesign, !preview);
   const [designPhoto, setDesignPhoto] = useState(null);
-  const branchQuery = new URLSearchParams(window.location.search).getAll("branch");
+  const branchQuery = branchPreview?[branchPreview.branch]:new URLSearchParams(window.location.search).getAll("branch");
   const bc5Only = branchQuery.length === 1 && branchQuery[0].trim().toUpperCase() === "BC5";
   const bc4Only = String(branchQuery[0] || "").trim().toUpperCase() === "BC4";
-  const cartOnly = isIndependent || bc4Only || bc5Only;
+  const guestCartOnly = isIndependent || bc4Only || bc5Only;
+  const cartOnly = preview || guestCartOnly;
   const bc5Appearance = isIndependent || branch === "BC5";
   // Keep the classic header available without touching branch data or guest preferences.
   const [liveBranchDoc, setBuilderLive] = useState(null);
-  const builderLive = isIndependent ? independentMenu.document : liveBranchDoc;
+  const builderLive = isIndependent ? independentMenu.document : branchPreview ? branchPreview.draft : liveBranchDoc;
   const winterHeader = bc5Appearance && new URLSearchParams(window.location.search).get("header") !== "classic" && !(builderLive?.winter_featured?.restore_classic === true && builderLive.winter_featured.enabled !== true);
   const [bc4Variant, setBc4Variant] = useState("");
   const [bowlCounts,setBowlCounts]=useState({});
@@ -418,7 +422,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
   const [language, setLanguage] = useState(()=>preview?"ru":guestLanguage());
   const t = uiText[language];
   const dailyQuote = t.quoteLines[(new Date().getDate() - 1) % t.quoteLines.length];
-  const branchName = isIndependent ? independentMenu.branch_name : configuredBranchName || displayBranchName(branch);
+  const branchName = isIndependent ? independentMenu.branch_name : configuredBranchName || branchPreview?.name || displayBranchName(branch);
   const unavailable = useMemo(() => products.filter((item) => item.is_available === false || item.is_stopped).map((item) => item.id), [products]);
   const localizeCurrentProduct = (product) => qrBuilderLocalize(product, product.bc4Projected ? localizeBC4(product, language) : localizeProduct(product, language), language);
   const displaySchedule=useMemo(()=>cleanQrDisplaySchedule(builderLive?.display_schedule),[builderLive]);
@@ -441,7 +445,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
   const winterHeroImage=featuredWinter?.image||independentHero;
 
   const baseCartLabels = bc4CopyOnly[language] || bc4CopyOnly.ru;
-  const bc4Labels = bc5Only || isIndependent ? {...baseCartLabels,cart:({
+  const bc4Labels = bc5Only || isIndependent || preview ? {...baseCartLabels,cart:({
     ru:"Корзина для расчёта суммы. Заказ не отправляется.",
     az:"Səbət yalnız məbləği hesablamaq üçündür. Sifariş göndərilmir.",
     en:"Use the cart to calculate your total. Orders are not sent."
@@ -471,7 +475,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
     setSelectedProduct((current) => current ? localizeCurrentProduct(current) : current);
   }, [language]);
   useEffect(() => {
-    if(isIndependent)return;
+    if(isIndependent||preview)return;
     const params = new URLSearchParams(window.location.search);
     setBranch(bc5Only ? "BC5" : bc4Only ? "BC4" : params.get("branch") || "BC1");
     setTable(params.get("table") || "");
@@ -482,7 +486,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
     setLoading(true);
     setConfiguredBranchName("");
     setBackgroundTheme("travertine");
-    const menuRequest = cartOnly ? Promise.resolve({ data: [] }) : supabase.rpc("qr_get_public_menu", { p_branch_code: branch });
+    const menuRequest = guestCartOnly ? Promise.resolve({ data: [] }) : supabase.rpc("qr_get_public_menu", { p_branch_code: branch });
     // Every branch reads this lightweight configuration so the visual theme
     // can be controlled independently. The menu-item filter still applies
     // only to branches that use the approved shared catalogue.
@@ -501,8 +505,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
     setBuilderLive(null);
     setProductTags({});
     const tagsRequest=Promise.resolve(supabase.from("rms_qr_product_tags").select("product_key,tag_codes").eq("branch_code",branch)).catch(()=>({data:null}));
-    const builderRequest = Promise.resolve(supabase.from("rms_qr_builder_live").select("document").eq("branch_code",branch).maybeSingle())
-      .catch(()=>({data:null}));
+    const builderRequest = branchPreview ? Promise.resolve({data:{document:branchPreview.draft}}) : Promise.resolve(supabase.from("rms_qr_builder_live").select("document").eq("branch_code",branch).maybeSingle()).catch(()=>({data:null}));
     Promise.all([menuRequest, branchMenuRequest, recommendationsRequest, bc4SourceRequest, builderRequest]).then(async ([menuResult, branchMenuResult, recommendationsResult, bc4Source, builderResult]) => {
       if (!active) return;
       const { data, error } = menuResult;
@@ -528,7 +531,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
           ? branchMenuConfig.background_theme
           : "travertine"
       );
-      setProducts(qrBuilderOverlay(bc4Source ?? (cartOnly ? [] : prepareNativeQrRows(menuRows, branchMenuResult.error ? {} : branchMenuConfig, live).map((item) => normalizeProduct(item, branch))), live, branch));
+      setProducts(qrBuilderOverlay(bc4Source ?? (guestCartOnly ? [] : prepareNativeQrRows(menuRows, branchMenuResult.error ? {} : branchMenuConfig, live).map((item) => normalizeProduct(item, branch))), live, branch));
       if (bc4Source && !bc4Source.length) flash(t.unavailable);
       const recommendationRows = Array.isArray(recommendationsResult.data) ? recommendationsResult.data : [];
       // BC1 is the approved pairing reference. All other QR branches inherit
@@ -547,9 +550,9 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
       setLoading(false);
     });
     return () => { active = false; };
-  }, [branch]);
+  }, [branch,branchPreview?.draft]);
   useEffect(() => {
-    if(isIndependent)return;
+    if(isIndependent||preview)return;
     let active = true;
     supabase.from("rms_qr_info").select("branch_id,wifi_name,wifi_password,working_hours,instagram").eq("branch_id", branch).maybeSingle().then(({ data }) => {
       if (active) setBranchInfo(data || null);
@@ -557,7 +560,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
     return () => { active = false; };
   }, [branch]);
   useEffect(() => {
-    if(isIndependent)return;
+    if(isIndependent||preview)return;
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, current) => {
       setSession(current);
       if (current) window.setTimeout(loadProfile, 0); else setProfile(null);
@@ -1078,7 +1081,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
     if (!error && data) setOrder(Array.isArray(data) ? data[0] || null : data);
   }
   async function sendOrder() {
-    if (isIndependent || cartOnly || branch === "BC4" || !cart.length || busy) return;
+    if (preview || isIndependent || cartOnly || branch === "BC4" || !cart.length || busy) return;
     if (!table) return flash(t.scanTable);
     setBusy(true);
     const { data, error } = await supabase.rpc("qr_create_order", {
@@ -1127,7 +1130,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
     flash("\u0412\u0445\u043E\u0434 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D");
   }
   async function callWaiter(kind = "waiter") {
-    if(isIndependent)return;
+    if(isIndependent||preview)return;
     const { error } = await supabase.rpc("qr_create_waiter_call", {
       p_branch_code: branch,
       p_table_code: table,
@@ -1354,11 +1357,11 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false}={}) {
           <span className="eyebrow">{branchName}</span><h2>{t.information}</h2>
           <div className="info-grid">
             {!isIndependent&&<article><span>◷</span><div><b>{t.hours}</b><p>{t.schedule}<br />{t.sunday}</p></div></article>}
-            {!isIndependent&&<article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>}
+            {!isIndependent&&!preview&&<article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>}
             <article><span>◎</span><div><b>{t.branch}</b><p>{branchName}</p></div></article>
             {!isIndependent&&<article><span>◌</span><div><b>{t.social}</b><p><a href="https://instagram.com/baristachefaz" target="_blank" rel="noreferrer">@baristachefaz</a></p></div></article>}
           </div>
-          {!isIndependent&&<button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>}
+          {!isIndependent&&!preview&&<button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>}
         </section>}
 
       {selectedProduct && <div ref={productModalRef} className={`product-modal${approvedMenuDesign || branch === "BC1" ? " bc1-product-detail" : ""} ${isProductClosing ? "is-closing" : ""}`} role="dialog" aria-modal="true" aria-label={selectedProduct.name}>

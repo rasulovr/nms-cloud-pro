@@ -19,7 +19,7 @@ import {
 import { supabase } from './supabase'
 import { localizeProduct } from './qrMenuTranslations'
 import './RMSQRMenuAdmin.css'
-import QRMenuBuilderAdmin from './QRMenuBuilderAdmin'
+import QRMenuBuilderAdmin, { QRStarterPreview } from './QRMenuBuilderAdmin'
 import {QRMenuTileCode} from './QRMenuCodePrint'
 import QRPositionPhoto from './QRPositionPhoto'
 import { qrPositionEffectiveImage, qrPositionPhotoEdit } from './qrPositionPhoto.mjs'
@@ -198,7 +198,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   const [archiveError,setArchiveError]=useState('')
   const [archiveClock,setArchiveClock]=useState(()=>Date.now())
   const [extraSelected,setExtraSelected]=useState(null)
-  const [newPreviewId,setNewPreviewId]=useState(null)
+  const [starterPreview,setStarterPreview]=useState(false)
   const [extraForm,setExtraForm]=useState(null)
   const [extraBusy,setExtraBusy]=useState(false)
   const [extraError,setExtraError]=useState('')
@@ -267,7 +267,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
           :await supabase.rpc('rms_extra_qr_create_from_starter',{p_name:name})
         if(error||!id)throw error||new Error('Missing menu id')
         setExtraRows(rows=>extraForm.id?rows.map(row=>row.id===id?{...row,name}:row):[...rows.filter(row=>row.id!==id),{id,name,item_count:8,live:false}])
-        if(!extraForm.id){setNewPreviewId(id);setSelectedMenuBranch(null);setExtraSelected(id)}
+        if(!extraForm.id){setStarterPreview(false);setSelectedMenuBranch(null);setExtraSelected(id)}
       }
       setExtraForm(null)
     }catch{setExtraError(saveExtraError)}finally{setExtraBusy(false)}
@@ -1127,6 +1127,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                     <button type="button" className="qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={22} aria-hidden="true"/></button>
                   </div>
                   <small>{starterUi.details}</small>
+                  <div className="qr-branch-actions"><button type="button" className="qr-branch-manage" aria-expanded={starterPreview} onClick={()=>{setSelectedMenuBranch(null);setExtraSelected(null);setStarterPreview(!starterPreview)}}>{ui.preview}</button></div>
                 </article>}
                 {MANAGED_QR_BRANCHES.map(branchId => (
                   <article className={`qr-branch-card ${selectedMenuBranch === branchId ? 'selected' : ''}`} key={branchId}>
@@ -1143,7 +1144,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                       </div>
                     </div>
                     <div className="qr-branch-actions">
-                      <button type="button" className="qr-branch-manage" aria-expanded={selectedMenuBranch === branchId} onClick={() => {setExtraSelected(null);manageBranchMenu(branchId)}}>{ui.manage}</button>
+                      <button type="button" className="qr-branch-manage" aria-expanded={selectedMenuBranch === branchId} onClick={() => {setStarterPreview(false);setExtraSelected(null);manageBranchMenu(branchId)}}>{ui.manage}</button>
                       {canManageTags&&<button type="button" disabled={extraBusy} onClick={()=>editBranchName(branchId)} title={renameMenu} aria-label={renameMenu+': '+branchMenuDisplayName(branchId)}><Pencil size={18}/></button>}
                       <a href={qrUrl(branchId)} target="_blank" rel="noreferrer" title={ui.open}><ExternalLink size={16} /></a>
                       <button type="button" onClick={() => copyBranchUrl(branchId)} title={ui.copy}><Copy size={16} /></button>
@@ -1160,19 +1161,20 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
                     </>
                   }</div>
                   {row.purge_at?<div className="qr-branch-actions"><button type="button" className="qr-extra-restore" disabled={extraBusy} onClick={()=>setExtraArchived(row,false)}><ArchiveRestore size={16} aria-hidden="true"/>{archiveUi.restore}</button>
-                    <button type="button" className="qr-extra-delete" disabled={extraBusy} title={archiveUi.permanent} aria-label={archiveUi.permanent+': '+row.name} onClick={()=>{setArchiveError('');setArchiveIntent(row)}}><Trash2 size={23} aria-hidden="true"/></button>
+                    <button type="button" className="qr-extra-delete" disabled={extraBusy} title={archiveUi.permanent} aria-label={archiveUi.permanent+': '+row.name} onClick={()=>{setArchiveError('');setArchiveIntent(row)}}><Trash2 size={20} aria-hidden="true"/></button>
                   </div>:
                   <div className="qr-branch-actions">
-                    <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setNewPreviewId(null);setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
-                    <button type="button" disabled={extraBusy} onClick={()=>editExtra(row)} title={renameMenu} aria-label={renameMenu+': '+row.name}><Pencil size={16}/></button>
+                    <button type="button" className="qr-branch-manage" aria-expanded={extraSelected===row.id} onClick={()=>{setStarterPreview(false);setSelectedMenuBranch(null);setExtraSelected(extraSelected===row.id?null:row.id)}}>{ui.manage}</button>
+                    <button type="button" disabled={extraBusy} onClick={()=>editExtra(row)} title={renameMenu} aria-label={renameMenu+': '+row.name}><Pencil size={20} aria-hidden="true"/></button>
                     <a href={extraMenuUrl(row.id)} target="_blank" rel="noreferrer" title={ui.open} aria-label={ui.open+': '+row.name}><ExternalLink size={16}/></a>
-                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={23} aria-hidden="true"/></button>
+                    <button type="button" className="qr-extra-delete" disabled={extraBusy} onClick={()=>{setArchiveError('');setArchiveIntent(row)}} title={archiveUi.remove} aria-label={archiveUi.remove+': '+row.name}><Trash2 size={20} aria-hidden="true"/></button>
                   </div>}
                 </article>)}
               </div>
             </div>
 
-{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} extraMenu={{...activeExtra,previewFirst:newPreviewId===activeExtra.id,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
+{canManageTags&&starterPreview&&<QRStarterPreview name={starterUi.title} label={ui.preview}/>}
+{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} extraMenu={{...activeExtra,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
   selectedBranch:{id:activeExtra.id,code:activeExtra.id,name:activeExtra.name},tables:[],getUrl:()=>extraMenuUrl(activeExtra.id),lang:adminLanguage
 }}/>}
 {selectedMenuBranch && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch}
