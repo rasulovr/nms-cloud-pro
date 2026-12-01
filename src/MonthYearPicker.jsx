@@ -17,7 +17,11 @@ export const monthNames = {
   az: ['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr']
 }
 // Explicit names also work in browsers without Azerbaijani ICU locale data.
-const labelMonth = (value, lang) => `${monthNames[lang === 'az' ? 'az' : 'ru'][Number(value.slice(5)) - 1]} ${value.slice(0, 4)}`
+const labelMonth = (value, lang) => {
+  const month = monthNames[lang === 'az' ? 'az' : 'ru'][Number(value.slice(5)) - 1]
+  const initial = lang === 'az' && month[0] === 'i' ? 'İ' : month[0].toUpperCase()
+  return `${initial}${month.slice(1)} ${value.slice(0, 4)}`
+}
 
 export const Wheel = forwardRef(function Wheel({ items, value, onChange, label }, forwardedRef) {
   const ref = useRef(null)
