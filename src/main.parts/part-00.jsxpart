@@ -1,3 +1,4 @@
+import RmsHeaderActions from './RmsHeaderActions.jsx'
 import RmsLoading, { RmsLoadingGlyph } from './RmsLoading.jsx'
 import {readOverviewProfit, overviewProfitView} from './reports-overview-profit.mjs'
 import {currentRevenueMonth,futureRevenueMonth,completedRevenuePeriod,currentRevenueComparison,unavailableRevenueComparison,revenueComparisonValues,unavailableRevenueForecast} from './revenue-period.mjs'
@@ -5454,15 +5455,9 @@ function App() {
             <button className="rms-pro-back" type="button" onClick={() => setSection('dashboard')} aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
             <span>{activeTitle}</span>
           </div>
-          <div className="rms-pro-topbar-actions">
-            <button className="rms-pro-top-icon" type="button" aria-label="Notifications"><RmsBellIcon /></button>
-            <button className="rms-pro-top-icon" type="button" aria-label="Help"><RmsHelpIcon /></button>
-            <div className="rms-pro-top-user">
-              <div className="rms-pro-top-avatar">{userInitial}</div>
-              <span>{isAdmin ? 'Admin' : userName}</span>
-              <span>⌄</span>
-            </div>
-          </div>
+          <RmsHeaderActions key={session?.user?.id} bell={<RmsBellIcon/>} help={<RmsHelpIcon/>} lang={lang} name={userName} initial={userInitial} isAdmin={isAdmin}
+            toastEvent={RMS_TOAST_EVENT} onSelect={setSection} onLogout={logout}
+            links={visibleSections.filter(item=>['dashboard','revenue','reports','settings'].includes(item.id)).map(item=>({id:item.id,label:t(item.key)}))}/>
         </div>
         <div className="rms-pro-content">
         {!currentCanRead && <section className="card"><h3>{t('permission_denied')}</h3><p className="hint">Этот раздел скрыт для текущего пользователя.</p></section>}
