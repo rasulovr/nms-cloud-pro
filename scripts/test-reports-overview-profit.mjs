@@ -33,7 +33,7 @@ const {createRequire}=await import('node:module'),require=createRequire(import.m
 const {formatVerifiedProfit}=await import('../src/profitability-surface.mjs')
 const jsx=p5.slice(p5.indexOf('  const overviewModel'),p5.indexOf('  const SalesReportView'))
 for(const snapshot of [report,null,{error:'read failure'}]) {
- const context=vm.createContext({React,currentOverviewSnapshot:snapshot,overviewProfitView,formatVerifiedProfit,useMemo:fn=>fn(),parseNum:v=>Number(v)||0,fmt:v=>Number(v||0).toFixed(2),pct:v=>Number(v||0).toFixed(1)+'%',rmsIsWoltCommissionName:n=>/wolt/i.test(n),overviewTrendMode:'revenue',monthFilter:'2026-10',selectedMonthLabel:'October2026',setOverviewTrendMode:()=>{},ProfitabilitySourceNotice:()=>React.createElement('div',{},'Source notice')})
+ const context=vm.createContext({React,currentOverviewSnapshot:snapshot,overviewProfitView,formatVerifiedProfit,useMemo:fn=>fn(),parseNum:v=>Number(v)||0,fmt:v=>Number(v||0).toFixed(2),pct:v=>Number(v||0).toFixed(1)+'%',rmsIsWoltCommissionName:n=>/wolt/i.test(n),overviewTrendMode:'revenue',monthFilter:'2026-10',selectedMonthLabel:'October2026',setOverviewTrendMode:()=>{},ProfitabilitySourceNotice:()=>React.createElement('div',{},'Source notice'),RmsLoading:({label})=>React.createElement('span',{role:'status','aria-label':label})})
  vm.runInContext(transformSync(jsx+';globalThis.output=ReportsOverview',{loader:'jsx'}).code,context)
  const html=renderToStaticMarkup(context.output)
  if(snapshot===report){assert.match(html,/162.00/);assert.match(html,/198.00/);assert.match(html,/DSMF/);assert.doesNotMatch(html,/64296.27/)}else assert.match(html,/Расчёт недоступен/)

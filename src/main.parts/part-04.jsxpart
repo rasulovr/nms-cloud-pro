@@ -1189,7 +1189,7 @@ setMessage(e.message)
             </div>
             <div className="form-grid compact">
               <label><span>Поиск e-qaimə</span><input value={paymentEInvoiceSearch} onChange={e => setPaymentEInvoiceSearch(e.target.value)} placeholder="№, дата, сумма, VOEN" /></label>
-              <div className="mini-kpi"><span>{paymentCreateLoading ? 'Загрузка' : 'Найдено'}</span><strong>{paymentCreateLoading ? '...' : paymentCreateInvoiceOptions.length}</strong></div>
+              <div className="mini-kpi"><span>{paymentCreateLoading ? 'Загрузка' : 'Найдено'}</span><strong>{paymentCreateLoading ? <RmsLoading compact label="Загрузка счетов…" iconOnly/> : paymentCreateInvoiceOptions.length}</strong></div>
             </div>
             <div className="table-wrap supplier-payment-einvoice-picker" style={{maxHeight:'min(520px, calc(100vh - 430px))', overflow:'auto', border:'1px solid #e5e7eb', borderRadius:14, background:'#fff'}}>
               <table style={{minWidth:1060}}><thead><tr><th></th><th>Дата</th><th>№ e-qaimə</th><th>VOEN</th><th>Сумма</th><th>Оплачено</th><th>Остаток</th><th>Статус</th></tr></thead><tbody>{paymentCreateInvoiceOptions.map(inv => { const key = inv.e_invoice_id || inv.number; const checked = (paymentForm.selected_e_invoice_ids || []).includes(key); const balance = Math.max(0, parseNum(inv.remaining_amount ?? (parseNum(inv.amount) - parseNum(inv.paid_amount)))); return <tr key={key} className={checked ? 'active' : ''}><td><input type="checkbox" checked={checked} onChange={() => togglePaymentCreateEInvoice(inv)} /></td><td>{formatDateDMY(inv.date)}</td><td><b>{inv.number}</b></td><td>{inv.legal || '—'}<br /><span className="hint">{inv.voen || ''}</span></td><td>{fmt(inv.amount)}</td><td>{fmt(inv.paid_amount)}</td><td className={balance > 0 ? 'bad' : 'good'}>{fmt(balance)}</td><td>{inv.status}</td></tr> })}{!paymentCreateLoading && !paymentCreateInvoiceOptions.length && <tr><td colSpan="8" className="hint">e-qaimə не найдены. Проверьте поставщика / VOEN или нажмите “Обновить список”.</td></tr>}</tbody></table>
@@ -1557,7 +1557,7 @@ setMessage(e.message)
           </label>
         </div>
         {supplierDataState !== 'ready' && <div role={supplierDataState === 'error' ? 'alert' : 'status'} aria-live="polite" style={{padding:16}}>
-          {supplierDataState === 'error' ? <><p>Полный журнал не загружен: {supplierDataError}</p><button type="button" className="small" onClick={() => load()}>Повторить загрузку</button></> : <p>Загружаем полный журнал и сверки. Итоги появятся после загрузки всех поступлений.</p>}
+          {supplierDataState === 'error' ? <><p>Полный журнал не загружен: {supplierDataError}</p><button type="button" className="small" onClick={() => load()}>Повторить загрузку</button></> : <RmsLoading label="Загрузка полного журнала поставщиков…"/>}
         </div>}
         {supplierDataState === 'ready' && <>
         <div className="supplier-journal-filterbar">
@@ -4232,7 +4232,7 @@ function DebtsPayments({ t }) {
             </div>
             <div className="form-grid compact">
               <label><span>Поиск e-qaimə</span><input value={paymentTransactionEditForm.e_invoice_search || ''} onChange={e => setPaymentTransactionEditForm({...paymentTransactionEditForm, e_invoice_search: e.target.value})} placeholder="№, дата, сумма, VOEN" /></label>
-              <div className="mini-kpi"><span>{paymentEditLoading ? 'Загрузка' : 'Найдено'}</span><strong>{paymentEditLoading ? '...' : safePaymentEditEInvoiceOptions(activeEditingPayment).length}</strong></div>
+              <div className="mini-kpi"><span>{paymentEditLoading ? 'Загрузка' : 'Найдено'}</span><strong>{paymentEditLoading ? <RmsLoading compact label="Загрузка счетов…" iconOnly/> : safePaymentEditEInvoiceOptions(activeEditingPayment).length}</strong></div>
             </div>
             <div className="table-wrap supplier-payment-einvoice-picker">
               <table><thead><tr><th></th><th>Дата</th><th>№ e-qaimə</th><th>VOEN</th><th>Сумма</th><th>Оплачено</th><th>Остаток</th></tr></thead><tbody>{safePaymentEditEInvoiceOptions(activeEditingPayment).map(inv => { const selectedIds = Array.isArray(paymentTransactionEditForm.selected_e_invoice_ids) ? paymentTransactionEditForm.selected_e_invoice_ids : []; const checked = selectedIds.map(String).includes(String(inv.id)); const balance = Math.max(0, parseNum(inv.amount) - parseNum(inv.paid_amount)); return <tr key={inv.id} className={checked ? 'active' : ''}><td><input type="checkbox" checked={checked} onChange={() => togglePaymentEditEInvoice(inv, activeEditingPayment)} /></td><td>{formatDateDMY(inv.invoice_date)}</td><td><b>{inv.invoice_number}</b></td><td>{inv.legal_entities?.name || legalEntities.find(le => le.id === inv.legal_entity_id)?.name || '—'}<br /><span className="hint">{inv.legal_entities?.voen || legalEntities.find(le => le.id === inv.legal_entity_id)?.voen || ''}</span></td><td>{fmt(inv.amount)}</td><td>{fmt(inv.paid_amount)}</td><td className={balance > 0 ? 'bad' : 'good'}>{fmt(balance)}</td></tr> })}{!paymentEditLoading && !safePaymentEditEInvoiceOptions(activeEditingPayment).length && <tr><td colSpan="7" className="hint">e-qaimə не найдены. Проверьте поставщика, VOEN или введите часть номера.</td></tr>}</tbody></table>
@@ -5400,7 +5400,7 @@ function ReportsBazarDailyFullCardV220() {
           <h4>Отчёт по базару</h4>
           <p>Ежедневный полный расход статьи “Базар”. Без распределения по филиалам.</p>
         </div>
-        <button className="ghost small" onClick={loadRows} disabled={loading}>{loading ? 'Обновление…' : 'Обновить'}</button>
+        <button className="ghost small" onClick={loadRows} disabled={loading}>{loading ? <RmsLoading compact label="Обновление…"/> : 'Обновить'}</button>
       </div>
 
       {error && <div className="soft-alert warning">{error}</div>}
@@ -5432,7 +5432,7 @@ function ReportsBazarDailyFullCardV220() {
               </tr>
             ))}
             {!rows.length && !loading && <tr><td colSpan="4" className="muted">Данных по Базару нет.</td></tr>}
-            {loading && <tr><td colSpan="4" className="muted">Загрузка…</td></tr>}
+            {loading && <tr><td colSpan="4" className="muted"><RmsLoading compact label="Загрузка Базара…"/></td></tr>}
           </tbody>
         </table>
       </div>
@@ -9250,7 +9250,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
           <p>Движение товаров, закупочные цены, последние цены, объём закупок и список подорожавших / подешевевших товаров.</p>
         </div>
         <div className="action-row">
-          <button className="ghost small" type="button" onClick={loadRmsProductsReport} disabled={rmsProductsReport.loading}>{rmsProductsReport.loading ? 'Загрузка...' : 'Обновить'}</button>
+          <button className="ghost small" type="button" onClick={loadRmsProductsReport} disabled={rmsProductsReport.loading}>{rmsProductsReport.loading ? <RmsLoading compact label="Загрузка товаров…"/> : 'Обновить'}</button>
         </div>
       </div>
 
@@ -9637,7 +9637,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
         dailyRows={revenueDailyKpiRowsV235}
       />}
 
-      {rmsRevenueReport.loading && <div className="reports-v43-empty-state"><b>Загрузка выручки...</b><span>Идёт чтение выручки.</span></div>}
+      {rmsRevenueReport.loading && <RmsLoading label="Загрузка выручки…"/>}
       {rmsRevenueReport.error && <div className="reports-v43-empty-state"><b>Ошибка загрузки</b><span>{rmsRevenueReport.error}</span></div>}
 
       {!rmsRevenueReport.loading && !rmsRevenueReport.error && <div className="reports-v43-table-wrap reports-v43-revenue-table-wrap reports-v224-revenue-table-wrap">
@@ -9724,7 +9724,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
         <div><span>Статей</span><strong>{fmt(rmsExpensesReport.totals.categories)}</strong><em>{selectedBranchLabel} · {selectedMonthLabel}</em></div>
       </div>
 
-      {rmsExpensesReport.loading && <div className="reports-v43-empty-state"><b>Загрузка расходов...</b><span>Собираю операции, накладные, зарплаты и налоги.</span></div>}
+      {rmsExpensesReport.loading && <RmsLoading label="Загрузка расходов…"/>}
       {rmsExpensesReport.error && <div className="reports-v43-empty-state"><b>Ошибка загрузки</b><span>{rmsExpensesReport.error}</span></div>}
       {!rmsExpensesReport.loading && !rmsExpensesReport.error && <>
         {rmsExpensesReport.totals.unallocated > 0 && <div className="reports-v43-empty-state" style={{ textAlign: 'left', padding: '12px 14px', marginBottom: 14 }}>
@@ -9830,7 +9830,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
       @media(max-width:1500px){.reports-v417-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:1050px){.reports-v417-grid{grid-template-columns:1fr}.reports-v417-detail-grid{grid-template-columns:1fr}.reports-v417-expenses-card{grid-column:auto}}@media(max-width:720px){.reports-v417-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reports-v417-bar-row{grid-template-columns:80px minmax(90px,1fr) 105px}.reports-v417-expense-toggle{grid-template-columns:minmax(125px,1fr) 78px 18px}.reports-v417-expense-count{display:none}}
     `}</style>
 
-    {rmsProfitabilityReport.loading && <div className="reports-v417-status">Считаю выручку, Food Cost, зарплаты, service charge, налоги и чистый результат по филиалам…</div>}
+    {rmsProfitabilityReport.loading && <RmsLoading label="Расчёт рентабельности…"/>}
     {rmsProfitabilityReport.error && <div className="reports-v417-status bad">{rmsProfitabilityReport.error}</div>}
 
     <section className="reports-v417-kpis">
@@ -10218,7 +10218,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
       <button className="small ghost" type="button" onClick={() => { setDebtSupplierId('all'); setDebtVoen('all'); setDebtSearch('') }}>Сбросить</button>
     </div>
 
-    {rmsDebtsReport.loading && <div className="reports-v411-debt-status">Загружаю полную историю долгов, накладных, e-qaimə и оплат…</div>}
+    {rmsDebtsReport.loading && <RmsLoading label="Загрузка долгов, накладных и оплат…"/>}
     {rmsDebtsReport.error && <div className="reports-v411-debt-status bad">{rmsDebtsReport.error}</div>}
 
     {!rmsDebtsReport.loading && !rmsDebtsReport.error && <>
@@ -10328,7 +10328,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
       </div>
     </div>
 
-    {rmsSuppliersReport.loading && <div className="reports-v414-status">Загружаю поставщиков, закупки, оплаты, товары и историю цен…</div>}
+    {rmsSuppliersReport.loading && <RmsLoading label="Загрузка отчёта по поставщикам…"/>}
     {rmsSuppliersReport.error && <div className="reports-v414-status bad">{rmsSuppliersReport.error}</div>}
 
     <section className="reports-v414-kpis">

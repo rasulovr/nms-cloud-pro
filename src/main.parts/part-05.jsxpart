@@ -235,7 +235,7 @@
       @media(max-width:720px){.reports-v411-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reports-v411-card{padding:15px}.reports-v411-kpi strong{font-size:21px}}
     `}</style>
 
-    {overviewLoading && <div className="reports-v411-status">Обновляю фактическую выручку и расходы RMS за выбранный период…</div>}
+    {overviewLoading && <RmsLoading label="Загрузка сводного отчёта…"/>}
     {overviewError && <div className="reports-v411-status bad">{overviewError}</div>}
     {!overviewLoading && <ProfitabilitySourceNotice profit={overviewProfit} />}
 

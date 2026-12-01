@@ -1267,7 +1267,7 @@ function Revenue({ t, focusExpense }) {
   if (correctionReadyKey !== `${branchId}|${date}` || correctionLoadError) return <section id="revenuePage">
     <section className="topbar"><h2>{t('revenue_tab')}</h2></section>
     <div className="card"><div className="form-grid compact"><label><span>{t('branch_select')}</span><select value={branchId} onChange={event => setBranchId(event.target.value)}>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label><span>{t('date')}</span><DateInput label={t('date')} value={date} onChange={event => setDate(event.target.value)} /></label></div>
-      <p role={correctionLoadError ? 'alert' : 'status'} className={correctionLoadError ? 'bad' : 'hint'}>{correctionLoadError || 'Загрузка подтверждённых расходов и кассы...'}</p>
+      {correctionLoadError ? <p role="alert" className="bad">{correctionLoadError}</p> : <RmsLoading label="Загрузка подтверждённых расходов и кассы…" iconOnly/>}
       {correctionLoadError && <button className="small" onClick={load}>Повторить загрузку</button>}
     </div>
   </section>

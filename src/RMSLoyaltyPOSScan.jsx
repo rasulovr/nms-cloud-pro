@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import './RMSLoyaltyPOSScan.css'
@@ -419,7 +420,7 @@ export default function RMSLoyaltyPOSScan() {
                 placeholder='Если камера недоступна, вставьте QR payload или token'
               />
             </label>
-            <button disabled={loading}>{loading ? 'Проверка…' : 'Найти клиента'}</button>
+            <button disabled={loading}>{loading ? <RmsLoading compact label="Проверка…"/> : 'Найти клиента'}</button>
           </form>
 
           {token ? <div className="loyalty-token-preview"><span>Распознанный token</span><b>{token.slice(0, 12)}...</b></div> : null}
@@ -465,7 +466,7 @@ export default function RMSLoyaltyPOSScan() {
               </div>
 
               <button className="loyalty-scan-primary" onClick={attachAndPay} disabled={loading}>
-                {loading ? 'Сохранение…' : 'Подтвердить оплату и обновить баланс'}
+                {loading ? <RmsLoading compact label="Сохранение…"/> : 'Подтвердить оплату и обновить баланс'}
               </button>
               <button className="loyalty-scan-secondary" onClick={resetScan}>Новый scan</button>
             </div>

@@ -1,3 +1,4 @@
+import RmsLoading, { RmsLoadingGlyph } from './RmsLoading.jsx'
 import {readOverviewProfit, overviewProfitView} from './reports-overview-profit.mjs'
 import {currentRevenueMonth,futureRevenueMonth,completedRevenuePeriod,currentRevenueComparison,unavailableRevenueComparison,revenueComparisonValues,unavailableRevenueForecast} from './revenue-period.mjs'
 import {actualProfitabilityView,isClosedProfitabilityMonth,formatProfitabilityComparison} from './profitability-metrics.mjs'
@@ -2289,7 +2290,7 @@ function GlobalProgressOverlay() {
   if (!state.active) return null
   return <div className="global-progress-overlay">
     <div className="global-progress-card">
-      <div className="global-progress-spinner" />
+      <RmsLoadingGlyph />
       <strong>{state.label || 'Выполняется операция...'}</strong>
       <div className="global-progress-track"><div style={{width: `${Math.round(state.progress || 0)}%`}} /></div>
       <span>{Math.round(state.progress || 0)}%</span>
@@ -2821,7 +2822,7 @@ function SecurityRecoveryCenter({ embedded = false } = {}) {
             </div>
           </div>
 
-          {compareLoading && <p className="hint">Comparing...</p>}
+          {compareLoading && <RmsLoading compact label="Comparing snapshots…"/>}
 
           <div className="table-wrap">
             <table>
@@ -2879,7 +2880,7 @@ function SecurityRecoveryCenter({ embedded = false } = {}) {
             </div>
           </div>
 
-          {previewLoading && <p className="hint">Loading...</p>}
+          {previewLoading && <RmsLoading compact label="Loading backup preview…"/>}
 
           <div className="grid">
             <div className="card">
@@ -4226,7 +4227,7 @@ function InventoryModule({ t, branches = [] }) {
     <section className="inventory-v420-hero">
       <div><h2>Склад</h2><p>Полный контур движения товаров и полуфабрикатов: остатки, перемещения между складами и филиалами, списания, производство, инвентаризация, минимальные остатки и журнал всех операций.</p></div>
       <div className="inventory-v420-hero-actions">
-        <button className="ghost small" type="button" onClick={loadInventory} disabled={loading || busy}>{loading ? 'Загрузка…' : 'Обновить'}</button>
+        <button className="ghost small" type="button" onClick={loadInventory} disabled={loading || busy}>{loading ? <RmsLoading compact label="Загрузка остатков…"/> : 'Обновить'}</button>
         <button className="small primary" type="button" onClick={() => setActiveTab('receipts')}>Оприходовать товар</button>
       </div>
     </section>
@@ -5364,7 +5365,7 @@ function App() {
     return <RMSLoyalty />
   }
 
-  if (loading) return <div className="login-screen"><div className="login-card">{t('loading')}</div></div>
+  if (loading) return <div className="login-screen"><div className="login-card"><RmsLoading label={t('loading')} iconOnly/></div></div>
   if (passwordRecovery) return <PasswordRecovery t={t} onComplete={nextSession => {
     setSession(nextSession)
     setPasswordRecovery(false)

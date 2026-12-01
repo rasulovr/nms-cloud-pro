@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx'
 import RmsDateTimeWheel from './RmsDateTimeWheel.jsx';
 // RMS Loyalty v24 — cleanup of obsolete manual Wallet/stamp/redeem UI
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -1223,7 +1224,7 @@ function LoyaltyAnalyticsPanel({ clients = [], transactions = [] }) {
             <h2>Loyalty Analytics</h2>
             <p>Ключевые показатели программы лояльности и контроль активности по сканированию.</p>
           </div>
-          <button type="button" onClick={loadAnalyticsScanRows} disabled={loading}>{loading ? 'Обновление…' : 'Обновить'}</button>
+          <button type="button" onClick={loadAnalyticsScanRows} disabled={loading}>{loading ? <RmsLoading compact label="Обновление…"/> : 'Обновить'}</button>
         </div>
         {error && <div className="pos-lite-message">{error}</div>}
       </div>
@@ -1328,7 +1329,7 @@ function LoyaltyWalletLanding({ token }) {
           <span>Drink Loyalty Card</span>
         </div>
 
-        {loading && <div className="wallet-public-state">Загрузка карты…</div>}
+        {loading && <RmsLoading label="Загрузка карты…"/>}
         {!loading && error && <div className="wallet-public-state error">{error}</div>}
 
         {!loading && client && (
@@ -1627,7 +1628,7 @@ function RMSLoyaltyAdmin() {
         <div className="loyalty-card loyalty-client-card">
           <div className="loyalty-card-head compact-client-head">
             <div><h2>Клиенты Loyalty</h2></div>
-            <button className="loyalty-refresh-icon" onClick={loadLoyalty} disabled={loading} title="Обновить">{loading ? '…' : '↻'}</button>
+            <button className="loyalty-refresh-icon" onClick={loadLoyalty} disabled={loading} title="Обновить">{loading ? <RmsLoading compact label="Загрузка программы лояльности…" iconOnly/> : '↻'}</button>
           </div>
           <input className="loyalty-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск клиента..." />
           <div className="loyalty-client-list compact-client-list">

@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from './supabase';
 import {ArrowDown,ArrowUp,GripVertical,ScanLine,Store,ExternalLink,ListChecks,Layers,CalendarClock,Megaphone,Image,CloudUpload,Search,ChevronRight,Utensils,Plus} from 'lucide-react';
@@ -88,7 +89,8 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
 function BranchBuilder({branch,printPanel,printLabel}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
   const [base,setBase]=useState([]),[oldTags,setOldTags]=useState({});
-  const [status,setStatus]=useState('Загрузка…'),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
+  const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
+  const [loadingMenu,setLoadingMenu]=useState(true);
   const [scheduleCategory,setScheduleCategory]=useState('');
   const [tab,setTab]=useState('items'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
@@ -107,6 +109,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
   const [dragging,setDragging]=useState(''),[over,setOver]=useState('');
   useEffect(()=>{
     let active=true;
+    setLoaded(false);setLoadingMenu(true);setStatus('');
     Promise.all([listQrChoices(branch),
       supabase.from('rms_qr_builder_draft').select('revision,document').eq('branch_code',branch).maybeSingle(),
       supabase.from('rms_qr_builder_live').select('revision').eq('branch_code',branch).maybeSingle(),
@@ -117,7 +120,7 @@ function BranchBuilder({branch,printPanel,printLabel}){
       setBase(typeof rows==='function'?rows(draft):rows);setDoc(draft);setRev(d.data?.revision||0);setLiveRev(l.data?.revision||0);
       setOldTags(Object.fromEntries((t.data||[]).map(r=>[r.product_key,r.tag_codes])));
       setLoaded(true);setStatus('');
-    }).catch(e=>{if(active)setStatus(errText(e));});
+    }).catch(e=>{if(active)setStatus(errText(e));}).finally(()=>{if(active)setLoadingMenu(false);});
     return()=>{active=false;};
   },[branch]);
   const allCats=useMemo(()=>new Map([...qrBuilderCategorySources(base,doc.items).map(p=>[p.category,qrBuilderText(p.categoryNames,'ru')||localizeCategory(p.category,'ru')||p.category]),...Object.entries(doc.categories).map(([k,x])=>[k,qrBuilderText(x.names,'ru')])]),[base,doc.categories,doc.items]);
@@ -251,11 +254,11 @@ function BranchBuilder({branch,printPanel,printLabel}){
     if(await write({...doc,winter_featured:next}))setWinterEdit(null);
   }
   const pendingRevision=rev!==liveRev;
-  const stateLabel=!loaded?'Загрузка':pendingRevision?'Есть неопубликованный черновик':!rev?'Действующее меню без изменений':'Опубликовано';
+  const stateLabel=!loaded?'Меню не загружено':pendingRevision?'Есть неопубликованный черновик':!rev?'Действующее меню без изменений':'Опубликовано';
   return <>
     <div className="qb-command-bar">
       <div className="qb-command-info">
-        <span className="qb-pub-state" data-pending={pendingRevision}><span aria-hidden="true"/>{stateLabel}</span>
+        {!loadingMenu&&<span className="qb-pub-state" data-pending={pendingRevision}><span aria-hidden="true"/>{stateLabel}</span>}
         {loaded&&<span className="qb-command-count">{products.length} поз. · {cats.size} кат.</span>}
       </div>
       <button type="button" className="small primary qb-publish" disabled={!loaded||busy||Boolean(reorder)||Boolean(pendingDelete)||!pendingRevision} onClick={()=>write(doc,true)}>
@@ -271,7 +274,8 @@ function BranchBuilder({branch,printPanel,printLabel}){
         <p>Сохраняй правки в черновик. Гости увидят их только после публикации.</p>
       </nav>
       <div className="qb-content">
-        <div role="status" className="qb-status" data-has-message={Boolean(status)}>{status}</div>
+        <div role={!loaded&&status?'alert':'status'} className="qb-status" data-has-message={Boolean(status)}>{status}</div>
+        {loadingMenu&&<RmsLoading label="Загрузка меню…"/>}
     {tab==='qr-code'&&printPanel}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}

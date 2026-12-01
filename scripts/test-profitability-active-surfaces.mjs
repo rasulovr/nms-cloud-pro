@@ -43,7 +43,8 @@ function render(name,profit,branch='__all__',selectedMonth=10) {
   document:{body:{appendChild:()=>{},removeChild:()=>{}},createElement:()=>({remove:()=>{},click:()=>{},set href(v){},set download(v){}})},URL:{createObjectURL:()=>'',revokeObjectURL:()=>{}},Blob:class {constructor(v){csv=v.join('')}},
  })
  const notice=part.slice(part.indexOf('function ProfitabilitySourceNotice('),part.indexOf('\nfunction Dashboard('))
- vm.runInContext(transformSync(notice+'\n'+code+`\nglobalThis.Component=${name}`,{loader:'jsx'}).code,ctx)
+ const loader=fs.readFileSync('src/RmsLoading.jsx','utf8').replace(/^import[^\n]*\n/gm,'').replace('export function RmsLoadingGlyph','function RmsLoadingGlyph').replace('export default function RmsLoading','function RmsLoading')
+ vm.runInContext(transformSync(loader+'\n'+notice+'\n'+code+`\nglobalThis.Component=${name}`,{loader:'jsx'}).code,ctx)
  const html=renderToStaticMarkup(React.createElement(ctx.Component,props))
  if(name==='Finance'&&ctx.qaExports){ctx.qaExports.exportFinanceMonthlyCsv();ctx.qaExports.printFinanceMonthlyReport()}
  if(name==='Finance'&&!profit.available)assert.equal(ctx.qaExports,undefined,'No exports while actual sources are unavailable')

@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx'
 import React, {useMemo,useState} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {profitabilitySurface,profitStatusText,profitDisclosureText,profitReasonText} from './profitability-surface.mjs'
@@ -92,7 +93,7 @@ export function ProfitabilityReferenceDocument({model,periodLabel,lang='ru',expa
 export default function ProfitabilityReferenceReport({report,lang='ru'}){
  const [expanded,setExpanded]=useState(false),[printError,setPrintError]=useState(''),model=useMemo(()=>({...buildProfitabilitySummary(report),surface:profitabilitySurface(report)}),[report]),t=text=>tr(lang,text)
  const print=()=>{const win=window.open('','_blank');if(!win){setPrintError(t('Не удалось открыть печать. Разрешите всплывающее окно для RMS.'));return}setPrintError('');const markup=renderToStaticMarkup(<ProfitabilityReferenceDocument printing model={model} periodLabel={report.periodLabel} lang={lang} expanded={expanded}/>);win.document.open();win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RMS Pro</title><style>'+printCss+'</style></head><body>'+markup+'</body></html>');win.document.close();win.focus();win.requestAnimationFrame(()=>win.requestAnimationFrame(()=>win.print()))}
- if(report.loading)return <p role="status">{t('Загрузка отчёта…')}</p>
+ if(report.loading)return <RmsLoading label={t('Загрузка отчёта…')}/>
  if(report.operational?.error)return <p role="alert">{report.operational.error}</p>
  if(report.error)return <p role="alert">{report.error}</p>
  if(!model.branches.length)return <p>{t('Нет данных за выбранный период.')}</p>

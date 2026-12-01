@@ -1695,7 +1695,7 @@ function useVerifiedProfitability(year, month, branchId, branches, loaded = true
 }
 function ProfitabilitySourceNotice({profit}) {
   if (!profit.available && profit.reasons.length === 1 && profit.reasons[0] === 'loading-profitability-sources') {
-    return <div className="rms-profitability-loading" role="status" aria-label="Загрузка данных"><span className="rms-profitability-spinner" aria-hidden="true"/></div>
+    return <RmsLoading iconOnly legacy/>
   }
   const reasons=[...new Set(profit.reasons.map(profitReasonText))]
   return <aside role={profit.available?'status':'alert'} style={{margin:'12px 0',padding:'12px 16px',border:'1px solid #dbe4ef',borderRadius:12,background:'#f8fafc',fontSize:13,color:'#475569'}}><details open={profit.available?undefined:true}><summary style={{cursor:'pointer',fontWeight:600,color:'#334155'}}>{profit.available?`Расчёт за месяц · ${reasons.length?reasons.length+' вопросов к источникам':'сведения об источниках'}`:'Расчёт недоступен'}</summary><p>{profitBasisText(profit,fmt)}</p>{reasons.length>0&&<ul>{reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}{profit.disclosedExpenseRows?.length>0&&<p>Отдельно раскрытые расходы закрытых периодов: {profit.disclosedExpenseRows.map(r=>r.name+': '+fmt(r.amount)+' AZN').join('; ')}. В операционный итог не включены.</p>}</details></aside>
@@ -2088,7 +2088,7 @@ function Dashboard({ t }) {
     }
   }
 
-  if (!legacyData) return <div className="module-placeholder">{t('loading')}</div>
+  if (!legacyData) return <RmsLoading label={t('loading')} iconOnly/>
   if (!verifiedProfit.available) return <ProfitabilityUnavailableControls profit={verifiedProfit} year={year} month={month} branchId={branchId} setYear={setYear} setMonth={setMonth} setBranchId={setBranchId} branches={branches}/>
   const data=actualProfitabilityView(legacyData,verifiedProfit,verifiedProfit.previousActual)
   const forecastClosed=isClosedProfitabilityMonth(year,month)
@@ -2149,7 +2149,7 @@ function Dashboard({ t }) {
       </div>
     </section>
 
-    {isLoadingSelection ? <div className="module-placeholder" role="status">{t('loading')}</div> : <>
+    {isLoadingSelection ? <RmsLoading label={t('loading')} iconOnly/> : <>
     <section className="dashboard-v23-kpis dashboard-v29-kpis">
       <div className="dash-kpi dash-kpi-blue"><span className="dash-kpi-icon">↗</span><div><em>Выручка за месяц</em><strong>{fmt(verifiedProfit.mode==='october-dashboard'&&verifiedProfit.available?verifiedProfit.revenue:data.revenue)} <small>AZN</small></strong><p className="dash-trend-value" style={{ color: revenueChange == null ? '#64748b' : revenueChange >= 0 ? '#10b981' : '#ef4444', fontWeight: 900 }} title={revenueCompareTooltip}>{revenueChange == null ? '' : revenueChange >= 0 ? '▲' : '▼'} {formatProfitabilityComparison(revenueChange==null?null:Math.abs(revenueChange),pct)}</p></div></div>
       <div className="dash-kpi dash-kpi-purple"><span className="dash-kpi-icon">▥</span><div><em>Расходы</em><strong>{fmt(verifiedProfit.mode==='october-dashboard'&&verifiedProfit.available?verifiedProfit.expenses:data.expenses)} <small>AZN</small></strong><p>{data.revenue ? pct(data.expenses / data.revenue * 100) : '0.0%'} от выручки</p></div></div>
@@ -3248,7 +3248,7 @@ function Finance({ t, lang, onGoToExpense }) {
     }
   }
 
-  if (!legacyStats) return <div className="module-placeholder">{t('loading')}</div>
+  if (!legacyStats) return <RmsLoading label={t('loading')} iconOnly/>
   if (!verifiedProfit.available) return <ProfitabilityUnavailableControls profit={verifiedProfit} year={year} month={month} branchId={branchId} setYear={setYear} setMonth={setMonth} setBranchId={setBranchId} branches={branches}/>
   const stats=actualProfitabilityView(legacyStats,verifiedProfit,verifiedProfit.previousActual)
   const forecastClosed=isClosedProfitabilityMonth(year,month) || legacyStats.selectionKey !== `${year}/${month}/${branchId}`
@@ -3564,7 +3564,7 @@ function Finance({ t, lang, onGoToExpense }) {
             </div>
             <button className="supplier-modal-x" title="Закрыть" aria-label="Закрыть" onClick={closeExpenseBreakdownDetails}>×</button>
           </div>
-          {expenseDetail.loading && <p className="hint">Загрузка транзакций...</p>}
+          {expenseDetail.loading && <RmsLoading label="Загрузка транзакций…"/>}
           {expenseDetail.error && <p className="hint bad">{expenseDetail.error}</p>}
           {!expenseDetail.loading && !expenseDetail.error && <>
             <div className="form-grid compact">
@@ -4859,7 +4859,7 @@ function Recipes({ t }) {
           </div>
           <div className="tech-header-actions">
           <button className="ghost small" onClick={() => setTab('legacy')}>Все тех. карты</button>
-          <button className="small primary" onClick={loadSemiData}>{loading ? 'Загрузка...' : 'Обновить'}</button>
+          <button className="small primary" onClick={loadSemiData}>{loading ? <RmsLoading compact label="Загрузка полуфабрикатов…"/> : 'Обновить'}</button>
         </div>
       </section>
 
@@ -6917,7 +6917,7 @@ function RecipesLegacy({ t }) {
             </table>
           </div>
           <p className="hint recipe-sheet-note">Пример: Cappuccino = молоко 200 ml + кофе 18 g. Цена берётся из последней закупки товара у поставщика.</p>
-          {recipesLoading && <p className="hint">Загрузка тех. карт...</p>}
+          {recipesLoading && <RmsLoading label="Загрузка тех. карт…"/>}
           {message && <p className={`hint ${message === t('saved') ? 'save-status' : 'bad'}`}>{message}</p>}
         </div>
 

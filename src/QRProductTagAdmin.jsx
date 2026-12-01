@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx'
 import React, {useEffect, useMemo, useState} from "react";
 import {supabase} from "./supabase";
 import {tagCodes,tagLabels,isNewProduct,tagsForProduct} from "./qrMenuTags.mjs";
@@ -63,7 +64,7 @@ export default function QRProductTagAdmin({branch, language}) {
   }
   return <section className="card span-2 qr-tag-admin">
     <h3>{t.heading}</h3>
-    {loadState==="loading" && <p role="status">{ui.loading}</p>}
+    {loadState==="loading" && <RmsLoading label={ui.loading}/>}
     {loadState==="error" && <p role="alert">{t.error}</p>}
     {loadState==="ready" && <>
       <label>{ui.search}<input type="search" value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setLimit(24);}}/></label>

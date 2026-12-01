@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
@@ -888,7 +889,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
           <h2>{ui.title}</h2>
           <p>{ui.subtitle}</p>
         </div>
-        <button className="small primary" onClick={loadAll}>{loading ? ui.loading : ui.refresh}</button>
+        <button className="small primary" type="button" onClick={loadAll} disabled={loading}>{loading ? <RmsLoading compact label={ui.loading}/> : ui.refresh}</button>
       </section>
 
       <div className="settings-tabs qr-admin-tabs">

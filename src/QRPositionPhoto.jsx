@@ -1,3 +1,4 @@
+import RmsLoading from './RmsLoading.jsx'
 import React, {useEffect, useRef, useState} from 'react';
 import {supabase} from './supabase';
 import {qrPhotoVariants} from './qrPhotoVariants.mjs';
@@ -52,7 +53,7 @@ export default function QRPositionPhoto({source, name, onUpload, onBusy, disable
       {item && <a className="qr-position-photo-download" href={item.href} download={item.filename}>Скачать оригинал</a>}
       <label>Загрузить фото <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" disabled={disabled||uploading}
         onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void upload(file);}}/></label>
-      {uploading&&<small role="status">Сохраняю фото в RMS Pro…</small>}
+      {uploading&&<RmsLoading compact label="Сохранение фото…"/>}
       {error&&<small role="alert">{error}</small>}
     </div>
   </div>;
