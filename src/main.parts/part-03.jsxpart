@@ -1694,6 +1694,9 @@ function useVerifiedProfitability(year, month, branchId, branches, loaded = true
   return {...value.current,previousActual:value.previous,trend:profitabilityTrend(value.current,value.previous)}
 }
 function ProfitabilitySourceNotice({profit}) {
+  if (!profit.available && profit.reasons.length === 1 && profit.reasons[0] === 'loading-profitability-sources') {
+    return <div className="rms-profitability-loading" role="status" aria-label="Загрузка данных"><span className="rms-profitability-spinner" aria-hidden="true"/></div>
+  }
   const reasons=[...new Set(profit.reasons.map(profitReasonText))]
   return <aside role={profit.available?'status':'alert'} style={{margin:'12px 0',padding:'12px 16px',border:'1px solid #dbe4ef',borderRadius:12,background:'#f8fafc',fontSize:13,color:'#475569'}}><details open={profit.available?undefined:true}><summary style={{cursor:'pointer',fontWeight:600,color:'#334155'}}>{profit.available?`Расчёт за месяц · ${reasons.length?reasons.length+' вопросов к источникам':'сведения об источниках'}`:'Расчёт недоступен'}</summary><p>{profitBasisText(profit,fmt)}</p>{reasons.length>0&&<ul>{reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}{profit.disclosedExpenseRows?.length>0&&<p>Отдельно раскрытые расходы закрытых периодов: {profit.disclosedExpenseRows.map(r=>r.name+': '+fmt(r.amount)+' AZN').join('; ')}. В операционный итог не включены.</p>}</details></aside>
 }

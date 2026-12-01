@@ -52,3 +52,12 @@
 @media(max-width:560px){
   .rms-pro-shell .dashboard-v23-filters{grid-template-columns:minmax(0,1fr)}
 }
+
+.rms-profitability-loading{display:grid;place-items:center;min-height:100px;color:#2563eb}
+.rms-profitability-spinner{
+  display:block;width:27px;height:27px;box-sizing:border-box;
+  border:3px solid #dbe7f9;border-top-color:currentColor;border-radius:50%;
+  animation:rms-profitability-spin .75s linear infinite;
+}
+@keyframes rms-profitability-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.rms-profitability-spinner{animation:none}}

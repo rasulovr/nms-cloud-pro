@@ -53,7 +53,13 @@ for(const name of ['Dashboard','Finance'])for(const branch of ['__all__','A'])fo
  const out=render(name,profit,branch)
  for(const [kind,text] of Object.entries(out).filter(([,v])=>v!==undefined)){
   assert.doesNotMatch(text,/50014[.,]32/,`${name}/${branch}/${kind}: legacy result escaped`)
-  if(!profit.available)assert.match(text,/Расчёт недоступен/,`${name}/${kind}: unverified prior month trend must not become zero`)
+  const loading = profit.reasons.length === 1 && profit.reasons[0] === 'loading-profitability-sources'
+  if(loading){
+    assert.match(text,/role="status" aria-label="Загрузка данных"/)
+    assert.match(text,/rms-profitability-spinner/)
+    assert.doesNotMatch(text,/Расчёт недоступен|role="alert"/)
+  }
+  if(!profit.available&&!loading)assert.match(text,/Расчёт недоступен/,`${name}/${kind}: unverified prior month trend must not become zero`)
   if(!profit.available)assert.doesNotMatch(text,/data-chart="net"/,`${name}: blocked profit chart`)
  }
  if(profit.available)assert.match(out.html,profit.net===0?/0\.00/:/60\.00/)
