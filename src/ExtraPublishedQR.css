@@ -30,3 +30,28 @@ html body .app-shell[data-qr-extra-preview] > .bc1-browse-nav { position:static!
 .app-shell[data-qr-extra-preview] > .qr-day-offer-overlay .qr-day-offer-content em {
   font-size: clamp(13px, 4cqw, 22px) !important;
 }
+
+/* The detail and its zoom viewer share the visible part of the preview only. */
+.app-shell[data-qr-extra-preview]:has(> .product-modal) {
+  position: relative;
+  isolation: isolate;
+}
+html body .app-shell[data-qr-extra-preview] > .product-modal.bc1-product-detail[role="dialog"],
+.app-shell[data-qr-extra-preview] > dialog.review-full-photo[open] {
+  position: absolute !important;
+  inset: var(--qr-detail-top, 0px) 0 auto !important;
+  box-sizing: border-box;
+  width: 100% !important;
+  height: var(--qr-detail-height, 0px) !important;
+}
+.app-shell[data-qr-extra-preview] > dialog.review-full-photo[open] { z-index: 2001; }
+html body .app-shell[data-qr-extra-preview] > .bc1-product-detail > .modal-close {
+  position: sticky !important;
+  top: 10px !important;
+  left: auto !important;
+  margin: 10px 0 -56px 10px !important;
+}
+html body .app-shell[data-qr-extra-preview] > .bc1-product-detail .modal-photo {
+  height: clamp(120px, calc(var(--qr-detail-height, 0px) * .55), 450px) !important;
+  min-height: 0 !important;
+}

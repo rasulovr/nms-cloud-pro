@@ -125,6 +125,41 @@ try{
    assert.equal(await other.getByRole('button',{name:'Loyalty',exact:true}).count(),0);
    await other.close();
  }
+ for(const viewport of [{width:1220,height:920},{width:390,height:844}]){
+   await page.setViewportSize(viewport);
+   await page.goto(url+'/fixture-admin?starter=1');
+   const frame=page.locator('[data-qr-extra-preview]');
+   const photo=frame.locator('.food-photo').nth(2);
+   await photo.click();
+   const detail=frame.locator('.product-modal');
+   await detail.waitFor();
+   const checkBounds=async target=>{
+     const f=await frame.boundingBox(), d=await target.boundingBox();
+     assert.ok(d.x>=f.x&&d.x+d.width<=f.x+f.width+1,JSON.stringify({f,d}));
+     assert.ok(d.y>=Math.max(0,f.y)-1&&d.y+d.height<=Math.min(viewport.height,f.y+f.height)+1,JSON.stringify({f,d}));
+     assert.ok(d.height>200);
+   };
+   await checkBounds(detail);
+   assert.equal(await page.evaluate(()=>document.body.style.position),'');
+   assert.equal(await page.evaluate(()=>document.body.classList.contains('modal-open')),false);
+   await detail.locator('.modal-photo img').evaluate(img=>img.decode());
+   await detail.locator('.review-photo-open').click();
+   const zoom=frame.locator('dialog.review-full-photo[open]');
+   await zoom.waitFor();
+   await checkBounds(zoom);
+   assert.equal(await zoom.evaluate(el=>el.matches(':modal')),false);
+   await page.keyboard.press('Escape');
+   await zoom.waitFor({state:'hidden'});
+   await detail.evaluate(el=>el.scrollTop=el.scrollHeight);
+   await detail.locator('.modal-close').click();
+   await detail.waitFor({state:'hidden'});
+ }
+ await guest.locator('.food-photo').first().click();
+ const guestDetail=guest.locator('.product-modal');
+ await guestDetail.waitFor();
+ assert.deepEqual(await guestDetail.boundingBox(),{x:0,y:0,width:1220,height:920});
+ await guestDetail.locator('.modal-close').click();
+ await guestDetail.waitFor({state:'hidden'});
  assert.deepEqual(menuWrites,[]);
  assert.deepEqual(issues,[]);
  console.log('PASS real builder & QR components: same-size tags, drag, category creation and move, save/publish isolation, published chapter order, no runtime errors');

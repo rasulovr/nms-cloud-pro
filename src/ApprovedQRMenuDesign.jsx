@@ -2,7 +2,7 @@ import QRCoffeeCutaway, {qrCoffeeCutawayTitle} from "./QRCoffeeCutaway";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prepareMenuHeroPhoto, ProgressiveMenuPhoto } from "./ProgressiveMenuPhoto";
 
-export function ApprovedPhotoViewer({photo,language,onDismiss}){
+export function ApprovedPhotoViewer({photo,language,onDismiss,embedded=false}){
  const fitWhole=photo.fit==="contain";
  const [fitImage,setFitImage]=useState(undefined);
  useEffect(()=>{
@@ -28,14 +28,14 @@ export function ApprovedPhotoViewer({photo,language,onDismiss}){
  useLayoutEffect(()=>{
    const view=ref.current;
    if(!view)return;
-   view.showModal();
+   if(embedded)view.show(); else view.showModal();
    view.querySelector("button")?.focus({preventScroll:true});
    return ()=>{
      window.clearTimeout(closeTimer.current);
      if(view.open)view.close();
      if(photo.trigger?.isConnected)photo.trigger.focus({preventScroll:true});
    };
- },[photo]);
+ },[photo,embedded]);
  const image=useRef(null);
  const pan=useRef({x:0,y:0,pointer:null,lastX:0,lastY:0});
  const [canMove,setCanMove]=useState(0);

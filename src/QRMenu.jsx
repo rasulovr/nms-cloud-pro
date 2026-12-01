@@ -611,25 +611,61 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
   useEffect(() => {
     if (!selectedProduct) return;
     const closeOnEscape = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || (preview && !productModalRef.current?.contains(document.activeElement))) return;
       if (event.key === "Escape" && photoFullscreen) setPhotoFullscreen(false);
       else if (event.key === "Escape") requestCloseProduct();
     };
-    document.body.classList.add("modal-open");
+    if(!preview) document.body.classList.add("modal-open");
     window.addEventListener("keydown", closeOnEscape);
     return () => {
-      document.body.classList.remove("modal-open");
+      if(!preview) document.body.classList.remove("modal-open");
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [selectedProduct, photoFullscreen]);
+  }, [selectedProduct, photoFullscreen, preview]);
   useEffect(() => () => window.clearTimeout(productCloseTimerRef.current), []);
+  useLayoutEffect(() => {
+    if (!preview || !selectedProduct) return;
+    const frame = productModalRef.current?.parentElement;
+    if (!frame) return;
+    const toolbar = frame.closest(".qb-studio")?.querySelector(".qb-command-bar");
+    const viewport = window.visualViewport;
+    const measure = () => {
+      const rect = frame.getBoundingClientRect();
+      const frameTop = rect.top + frame.clientTop;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+      const toolbarBox = toolbar?.getBoundingClientRect();
+      const top = Math.max(frameTop, viewportTop, toolbarBox?.bottom ?? 0);
+      const bottom = Math.min(frameTop + frame.clientHeight, viewportBottom);
+      frame.style.setProperty("--qr-detail-top", Math.max(0, Math.min(frame.clientHeight, top - frameTop)) + "px");
+      frame.style.setProperty("--qr-detail-height", Math.max(0, bottom - top) + "px");
+    };
+    measure();
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
+    viewport?.addEventListener("resize", measure);
+    viewport?.addEventListener("scroll", measure);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(frame);
+    if (toolbar) observer?.observe(toolbar);
+    return () => {
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+      viewport?.removeEventListener("resize", measure);
+      viewport?.removeEventListener("scroll", measure);
+      observer?.disconnect();
+      frame.style.removeProperty("--qr-detail-top");
+      frame.style.removeProperty("--qr-detail-height");
+    };
+  }, [preview, Boolean(selectedProduct)]);
   useEffect(() => {
     if ((!approvedMenuDesign && branch !== "BC1") || !selectedProduct) return;
     const body = document.body;
     const previous = { position: body.style.position, top: body.style.top, width: body.style.width, overflow: body.style.overflow };
     const scrollY = window.scrollY;
-    Object.assign(body.style, { position: "fixed", top: `-${scrollY}px`, width: "100%", overflow: "hidden" });
+    if (!preview) Object.assign(body.style, { position: "fixed", top: `-${scrollY}px`, width: "100%", overflow: "hidden" });
     const trapFocus = (event) => {
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab" || !productModalRef.current || (preview && !productModalRef.current.contains(document.activeElement))) return;
       const controls = [...productModalRef.current.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]')].filter((node) => node.getClientRects().length);
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -637,12 +673,11 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     };
     document.addEventListener("keydown", trapFocus);
     return () => {
-      Object.assign(body.style, previous);
-      window.scrollTo(0, scrollY);
+      if (!preview) { Object.assign(body.style, previous); window.scrollTo(0, scrollY); }
       document.removeEventListener("keydown", trapFocus);
       if (productReturnFocusRef.current?.isConnected) productReturnFocusRef.current.focus({ preventScroll: true });
     };
-  }, [branch, approvedMenuDesign, Boolean(selectedProduct)]);
+  }, [branch, approvedMenuDesign, Boolean(selectedProduct), preview]);
   useEffect(() => {
     if ((!approvedMenuDesign && branch !== "BC1") || !selectedProduct) return;
     productModalRef.current?.scrollTo(0, 0);
@@ -1364,7 +1399,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
           {!isIndependent&&!preview&&<button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>}
         </section>}
 
-      {selectedProduct && <div ref={productModalRef} className={`product-modal${approvedMenuDesign || branch === "BC1" ? " bc1-product-detail" : ""} ${isProductClosing ? "is-closing" : ""}`} role="dialog" aria-modal="true" aria-label={selectedProduct.name}>
+      {selectedProduct && <div ref={productModalRef} className={`product-modal${approvedMenuDesign || branch === "BC1" ? " bc1-product-detail" : ""} ${isProductClosing ? "is-closing" : ""}`} role="dialog" aria-modal={!preview} aria-label={selectedProduct.name}>
           {(approvedMenuDesign || branch === "BC1") && <button className="modal-close" onClick={requestCloseProduct} aria-label={t.close}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14" /></svg></button>}
           <article ref={productModalCardRef} className={`product-modal-card ${isProductClosing ? "is-closing" : ""}`} key={selectedProduct.id}>
             <div className="modal-photo" style={photoStyle(selectedProduct)}>
@@ -1432,7 +1467,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
             </div>
           </article>
         </div>}
-      {approvedMenuDesign && designPhoto && selectedProduct && <ApprovedPhotoViewer photo={designPhoto} language={language} onDismiss={()=>setDesignPhoto(null)} />}
+      {approvedMenuDesign && designPhoto && selectedProduct && <ApprovedPhotoViewer photo={designPhoto} language={language} embedded={preview} onDismiss={()=>setDesignPhoto(null)} />}
 
       {shownDayOffer && dayOfferPhase !== "hidden" && <button
         type="button"
