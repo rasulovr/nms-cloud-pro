@@ -1966,7 +1966,7 @@ function ReportsV43Styles() {
   `}</style>
 }
 
-function Settings({ session, t, theme, setTheme, lang, setLang }) {
+function Settings({ session, t, theme, setTheme, lang, setLang, backupSettingsRequest = 0 }) {
   const internalLogin = normalizeInternalLogin(session?.user?.login_name || session?.user?.email)
   const localUser = session?.rms_internal ? getRmsLocalUser() : null
   const settingsAdminAllowed = !session?.rms_internal || localUser?.role === 'admin' || internalLogin === 'admin'
@@ -2039,7 +2039,8 @@ function Settings({ session, t, theme, setTheme, lang, setLang }) {
   const [advanceImportMonth, setAdvanceImportMonth] = useState('4')
   const [msg, setMsg] = useState('')
   useRmsStatusToast(msg)
-  const [settingsTab, setSettingsTab] = useState('branches')
+  const [settingsTab, setSettingsTab] = useState(backupSettingsRequest ? 'backup' : 'branches')
+  useEffect(() => { if (backupSettingsRequest) setSettingsTab('backup') }, [backupSettingsRequest])
   const [customLogoPreview, setCustomLogoPreview] = useState(() => {
     try { return localStorage.getItem('rms_custom_logo') || sessionStorage.getItem('rms_custom_logo') || '' } catch (_e) { return '' }
   })
@@ -3952,20 +3953,21 @@ function Settings({ session, t, theme, setTheme, lang, setLang }) {
             @media(max-width:620px){.backup-progress-card{grid-template-columns:1fr;text-align:center;padding:22px}.backup-progress-ring-wrap{margin:auto}.backup-progress-footer{text-align:left}.backup-progress-copy p{min-height:0}}
           `}</style>
           <BackupProgressOverlay state={backupProgress} />
+          <RmsBackupOverview load={rmsLoadAdminNotificationSummary} lang={lang} />
           <div className="card span-2">
             <div className="card-head">
               <div>
-                <h3>Полный бэкап RMS</h3>
-                <p className="hint">Скачивает один JSON-файл для восстановления RMS-данных: справочники, филиалы, сотрудники, пользователи, права, выручка, расходы, поставщики, техкарты, зарплаты, AIKO-отчёты, скрытые позиции, alias, лого и настройки.</p>
+                <h3>Ручной экспорт данных RMS</h3>
+                <p className="hint">Скачивает JSON с данными RMS: справочники, филиалы, сотрудники, пользователи, права, выручка, расходы, поставщики, техкарты, зарплаты, AIKO-отчёты, скрытые позиции, alias, лого и настройки.</p>
               </div>
-              <button type="button" className="small primary" disabled={backupBusy} onClick={exportFullRmsBackup}>{backupBusy ? 'Выполняется...' : 'Скачать полный бэкап RMS'}</button>
+              <button type="button" className="small primary" disabled={backupBusy} onClick={exportFullRmsBackup}>{backupBusy ? 'Выполняется...' : 'Скачать JSON'}</button>
             </div>
             <div className="notice">
               <b>Проверка архива без восстановления</b>
-              <p className="hint">Файл содержит экспорт данных RMS. Восстановление JSON из браузера отключено. Код проекта GitHub, Vercel env-переменные и домен нужно хранить отдельно, потому что браузер не имеет безопасного доступа к GitHub/Vercel-токенам.</p>
+              <p className="hint">Это экспорт для проверки, а не полная резервная копия базы и файлов. Восстановление из браузера отключено.</p>
             </div>
             <div className="form-grid compact">
-              <label><span>Проверить полный RMS-бэкап</span><input type="file" accept="application/json,.json" disabled={backupBusy} onChange={importFullRmsBackup} /></label>
+              <label><span>Проверить JSON-экспорт</span><input type="file" accept="application/json,.json" disabled={backupBusy} onChange={importFullRmsBackup} /></label>
             </div>
             <p className="hint">Оба поля JSON выполняют только локальную проверку структуры. Восстановление отключено; данные базы и localStorage не изменяются.</p>
           </div>

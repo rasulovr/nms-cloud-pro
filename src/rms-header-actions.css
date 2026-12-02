@@ -28,3 +28,16 @@
 .rms-ha-system-list li[data-severity=success]{border-color:#357d56}
 .rms-ha-system-list small{font-size:11px}
 .rms-ha-unread[data-critical=true]{background:#bd2637}
+.rms-ha-system{border-bottom:0;padding-bottom:0;margin:10px 0 0}
+.rms-ha-system-list li{display:block;padding:0;overflow:hidden}
+.rms-ha-notice>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:39px;padding:7px 10px;cursor:pointer;box-sizing:border-box}
+.rms-ha-notice>summary::-webkit-details-marker{display:none}
+.rms-ha-notice>summary:hover{background:#243d5b0b}
+.rms-ha-notice>summary:focus-visible{outline:2px solid #386ce1;outline-offset:-2px}
+.rms-ha-notice>summary b{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.rms-ha-notice>summary span{font-variant-numeric:tabular-nums}
+.rms-ha-notice>summary svg{width:13px;height:13px;flex:none}
+.rms-ha-notice[open]>summary svg{transform:rotate(180deg)}
+.rms-ha-notice-body{padding:2px 10px 9px;border-top:1px solid #243d5b14}
+.rms-ha-notice-body p{margin:6px 0;font-size:12px}
+.rms-ha-panel .rms-ha-history{max-height:none;overflow:visible}

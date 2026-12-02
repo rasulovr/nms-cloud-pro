@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+const fixture=`<meta charset="utf-8"><meta name="viewport" content="width=device-width"><div id="root"></div><script type="module">
+import React from '/node_modules/.vite/deps/react.js';
+import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
+import Header,{RmsBackupOverview} from '/src/RmsHeaderActions.jsx';
+const q=new URLSearchParams(location.search);
+const today=new Date('2026-12-02T00:00Z');
+const load=async()=>q.has('fail')?{error:true}:{data:{
+  monitoring_since:new Date(+today-Number(q.get('days')||1)*86400000).toISOString(),
+  checked_at:today.toISOString(),last_backup_at:q.has('verified')?today.toISOString():null,
+  internal_attempts:0,internal_locks:Number(q.get('locks')||0),access_changes:0
+}};
+const R=React.createElement,admin=!q.has('staff');
+const App=()=>{const [backup,showBackup]=React.useState(false);return R('div',{className:'rms-pro-shell'},R(Header,{
+  isAdmin:admin,lang:q.get('lang')||'ru',loadSystemStatus:admin?load:undefined,toastEvent:'fixture',
+  onBackup:()=>showBackup(true)
+}),backup&&R(RmsBackupOverview,{load,lang:'ru'}))};
+ReactDOM.createRoot(document.getElementById('root')).render(R(App));</script>`;
+const server=await createServer({appType:'custom',define:{__RMS_DEPLOYED_VERSION__:JSON.stringify('47befbe6')},server:{host:'127.0.0.1',port:0,hmr:false},optimizeDeps:{include:['react','react-dom/client']},plugins:[{name:'notice-fixture',configureServer(vite){
+  vite.middlewares.use(async(req,res,next)=>{
+    if(!req.url.startsWith('/notice-fixture'))return next();
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    res.end(await vite.transformIndexHtml(req.url,fixture));
+  });
+}}]});
+await server.listen();
+let browser;
+try {
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const url=`http://127.0.0.1:${server.httpServer.address().port}/notice-fixture`;
+  for(const [width,query,label] of [[1240,'','Бэкап не подтверждён'],[390,'?days=4','Нет бэкапа более 3 дней'],[390,'?days=8&locks=2','Нет бэкапа более 7 дней'],[390,'?verified','Бэкап подтверждён']]){
+    await page.setViewportSize({width,height:800});
+    await page.goto(url+query);
+    await page.getByRole('button',{name:'Уведомления'}).click();
+    const disclosure=page.locator('summary').filter({hasText:label});
+    await disclosure.waitFor();
+    if(query.includes('locks'))assert.equal(await page.locator('summary').filter({hasText:'Есть блокировки входа'}).count(),1);
+    assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),false);
+    assert.equal(await page.getByText('Операции в этой сессии').count(),0);
+    await disclosure.focus();await disclosure.press('Enter');
+    await page.getByRole('button',{name:'Открыть настройки'}).click();
+    await page.getByRole('heading',{name:'Автоматический бэкап'}).waitFor();
+    await page.getByText(query.includes('verified')?'Последняя подтверждённая копия:':'Пока нет подтверждённой полной резервной копии.',{exact:!query.includes('verified')}).waitFor();
+  }
+  await page.goto(url+'?staff');
+  await page.getByRole('button',{name:'Уведомления'}).click();
+  assert.equal(await page.getByText('Бэкап не подтверждён').count(),0);
+  const long='Очень длинное сообщение о выполненной операции. '.repeat(5).trim();
+  await page.evaluate(message=>window.dispatchEvent(new CustomEvent('fixture',{detail:{message,type:'error'}})),long);
+  const entry=page.locator('summary').filter({hasText:long});
+  assert.equal(await entry.evaluate(el=>el.firstElementChild.scrollWidth>el.firstElementChild.clientWidth),true);
+  assert.equal(await page.locator('.rms-ha-notice-body').isVisible(),false);
+  await entry.click();
+  assert.equal(await page.locator('.rms-ha-notice-body').isVisible(),true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('button',{name:'Уведомления'}).evaluate(el=>el===document.activeElement),true);
+  await page.goto(url+'?lang=az&fail');
+  await page.getByRole('button',{name:'Bildirişlər'}).click();
+  await page.locator('summary').filter({hasText:'Sistem vəziyyəti əlçatan deyil'}).click();
+  await page.getByRole('button',{name:'Yenidən yoxla'}).click();
+  assert.deepEqual(errors,[]);
+  console.log('Compact RMS notices: RU/AZ, keyboard, 390/1240 px, 3/7 days, admin overview, full expanded text passed');
+} finally {await browser?.close();await server.close()}

@@ -15,26 +15,70 @@ const formatTime=(value,lang)=>{
   const time=Date.parse(value);
   return Number.isFinite(time)?new Intl.DateTimeFormat(lang==='az'?'az-AZ':'ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'}).format(time):null;
 };
+const noticeCopy = {
+  ru:{backupUnknown:'Бэкап не подтверждён',backupOk:'Бэкап подтверждён',backupWarning:'Нет бэкапа более 3 дней',backupCritical:'Нет бэкапа более 7 дней',loginOk:'Входы: без инцидентов',loginWarning:'Неудачные входы',loginCritical:'Есть блокировки входа',access:'Изменения прав',unavailable:'Статус системы недоступен'},
+  az:{backupUnknown:'Ehtiyat nüsxə təsdiqlənməyib',backupOk:'Ehtiyat nüsxə təsdiqlənib',backupWarning:'3 gündən çoxdur nüsxə yoxdur',backupCritical:'7 gündən çoxdur nüsxə yoxdur',loginOk:'Girişlər: insident yoxdur',loginWarning:'Uğursuz girişlər',loginCritical:'Giriş bloklanıb',access:'İcazə dəyişiklikləri',unavailable:'Sistem vəziyyəti əlçatan deyil'}
+}
+
+export function RmsBackupOverview({load,lang}) {
+  const ru=lang!=='az', u=systemCopy[ru?'ru':'az'];
+  const [record,setRecord]=useState(null);
+  const [reload,setReload]=useState(0);
+  useEffect(()=>{
+    let current=true;
+    Promise.resolve().then(load).then(({data,error})=>{
+      if(error||!data?.checked_at)throw new Error('Status unavailable');
+      if(current)setRecord(data);
+    }).catch(()=>{if(current)setRecord(false)});
+    return ()=>{current=false};
+  },[load,reload]);
+  const health=record?backupHealth(record.last_backup_at,record.monitoring_since,Date.parse(record.checked_at)):null;
+  return <div className="card span-2">
+    <div className="card-head"><h3>{ru?'Автоматический бэкап':'Avtomatik ehtiyat nüsxə'}</h3>
+      <button type="button" className="small" disabled={record===null} onClick={()=>{setRecord(null);setReload(n=>n+1)}}>{ru?'Обновить статус':'Vəziyyəti yenilə'}</button>
+    </div>
+    <p className="hint" role="status">{record===false?u.unavailable:record===null?u.loading:
+      health?.known?u.backupHealthy+' '+formatTime(health.date,lang):u.backupUnknown}</p>
+    <p className="hint">{ru?'Полная копия включает базу данных и файлы из хранилища. Ручной экспорт JSON в этот статус не засчитывается.':'Tam nüsxəyə verilənlər bazası və saxlancdakı fayllar daxildir. Əl ilə JSON ixracı bu statusa daxil deyil.'}</p>
+  </div>;
+}
+function Notice({label,summary,severity='info',children}) {
+  return <li data-severity={severity}>
+    <details className="rms-ha-notice">
+      <summary><b title={label}>{label}</b>{summary&&<span>{summary}</span>}<Chevron/></summary>
+      <div className="rms-ha-notice-body">{children}</div>
+    </details>
+  </li>;
+}
 function SystemNotices({state,lang,onRetry,onBackup,releaseChanged}) {
-  const u=systemCopy[lang==='az'?'az':'ru'], data=state.data;
+  const locale=lang==='az'?'az':'ru', u=systemCopy[locale], short=noticeCopy[locale], data=state.data;
   const health=data?backupHealth(data.last_backup_at,data.monitoring_since,Date.parse(data.checked_at)):null;
+  const backupLabel=health?({success:short.backupOk,info:short.backupUnknown,warning:short.backupWarning,critical:short.backupCritical})[health.severity]:null;
+  const failed=Number(data?.internal_attempts)||0, locked=Number(data?.internal_locks)||0;
   return <section className="rms-ha-system" aria-label={u.title}>
-    <h4>{u.title}</h4>
-    {!data&&<p role="status">{state.error?u.unavailable:u.loading}</p>}
-    {state.error&&<button type="button" className="rms-ha-link" onClick={onRetry}>{u.retry}</button>}
-    {data&&<ul className="rms-ha-system-list">
-      <li data-severity={health.severity}><strong>{u.backup}{health.severity==='critical'?' · '+u.critical:''}</strong>
-        <span>{health.severity==='success'?u.backupHealthy:health.severity==='info'?u.backupUnknown:`${u.backupOld} ${health.severity==='critical'?7:3} ${u.backupDays}`}
-        {health.date&&' '+formatTime(health.date,lang)}</span>
-        {health.severity!=='success'&&<><small>{u.recommendation}: {u.backupTip}</small>
-          {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}</>}
-      </li>
-      <li data-severity={data.internal_attempts?'warning':'info'}><strong>{u.login}</strong>
-        <span>{u.attempts} {data.internal_attempts}. {u.locks} {data.internal_locks}.</span>
-        {!!data.internal_attempts&&<small>{u.loginTip} {formatTime(data.last_failed_at,lang)}</small>}</li>
-      {!!data.access_changes&&<li><strong>{u.access}</strong><span>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</span></li>}
-    </ul>}
-    {release&&<p>{releaseChanged?u.updated:u.release}: <b>{release}</b></p>}
+    <ul className="rms-ha-system-list">
+      {!data&&state.error&&<Notice label={short.unavailable} severity="warning">
+        <p>{u.unavailable}</p><button type="button" className="rms-ha-link" onClick={onRetry}>{u.retry}</button>
+      </Notice>}
+      {data&&<>
+        <Notice label={backupLabel} severity={health.severity}>
+          <p>{health.severity==='success'?u.backupHealthy:health.severity==='info'?u.backupUnknown:`${u.backupOld} ${health.severity==='critical'?7:3} ${u.backupDays}`}
+          {health.date&&' '+formatTime(health.date,lang)}</p>
+          {health.severity!=='success'&&<p>{u.backupTip}</p>}
+          {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}
+        </Notice>
+        <Notice label={locked?short.loginCritical:failed?short.loginWarning:short.loginOk}
+          summary={locked||failed?String(locked||failed):null} severity={locked?'critical':failed?'warning':'info'}>
+          <p>{u.attempts} {failed}. {u.locks} {locked}.</p>
+          {!!(failed||locked)&&<p>{u.loginTip} {formatTime(data.last_failed_at,lang)}</p>}
+        </Notice>
+        {!!data.access_changes&&<Notice label={short.access} summary={String(data.access_changes)}>
+          <p>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</p>
+        </Notice>}
+      </>}
+      {release&&<Notice label={releaseChanged?u.updated:u.release}><p>{u.release}: <b>{release}</b></p></Notice>}
+    </ul>
+    {!data&&!state.error&&<p role="status">{u.loading}</p>}
   </section>;
 }
 const Chevron = () => <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
@@ -76,7 +120,7 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
       else if(seen!==release){setVersionUnread(true);setVersionShown(true)}
     } catch {}
   },[releaseKey]);
-  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(!!system.data?.internal_attempts)+Number(versionUnread&&!!loadSystemStatus);
+  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(!!(system.data?.internal_attempts||system.data?.internal_locks))+Number(versionUnread&&!!loadSystemStatus);
   const displayName=isAdmin?'Admin':name||ui.user;
   const markRead=()=>setReadThrough(sequence.current);
   const unread=items.filter(item=>item.id>readThrough).length;
@@ -122,8 +166,8 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
     )}
     {active&&<section id={id+'-panel'} aria-labelledby={id+'-'+active} tabIndex={-1} ref={panel} className="rms-ha-panel">
       <div className="rms-ha-head"><strong>{ui[active]}</strong><button type="button" onClick={close} aria-label={ui.close}>×</button></div>
-      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}<p>{ui.session}</p>{items.length?<><ol className="rms-ha-history">{items.map(item=><li key={item.id}><b data-type={item.type}>{ui[item.type]}</b><span>{item.message}</span></li>)}</ol>
-        <button type="button" className="rms-ha-link" onClick={()=>{setItems([]);markRead();panel.current?.focus();}}>{ui.clear}</button></>:<p>{ui.empty}</p>}</>}
+      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}{items.length?<><p>{ui.session}</p><ol className="rms-ha-system-list rms-ha-history">{items.map(item=><Notice key={item.id} label={item.message} severity={item.type==='error'?'critical':item.type}><p><strong>{ui[item.type]}:</strong> {item.message}</p></Notice>)}</ol>
+        <button type="button" className="rms-ha-link" onClick={()=>{setItems([]);markRead();panel.current?.focus();}}>{ui.clear}</button></>:!loadSystemStatus&&<p>{ui.empty}</p>}</>}
       {active==='help'&&<><p>{ui.helpText}</p>{links.length>0&&<nav aria-label={ui.links}>{links.map(link=><button className="rms-ha-link" key={link.id} type="button" onClick={()=>go(link.id)}>{link.label}</button>)}</nav>}</>}
       {active==='profile'&&<><p>{name||displayName} · {ui.role}: {isAdmin?ui.admin:ui.user}</p>
         {links.some(link=>link.id==='settings')&&<button type="button" className="rms-ha-link" onClick={()=>go('settings')}>{ui.settings}</button>}
