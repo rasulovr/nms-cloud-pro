@@ -1,5 +1,6 @@
 const rmsLoadAdminNotificationSummary = () => supabase.rpc('rms_admin_notification_summary')
 import RmsHeaderActions, {RmsBackupOverview} from './RmsHeaderActions.jsx'
+import {isInvalidPasswordError,recordBrowserLoginFailure} from './rmsLoginNoticeHistory.mjs'
 import RmsLoading, { RmsLoadingGlyph } from './RmsLoading.jsx'
 import {readOverviewProfit, overviewProfitView} from './reports-overview-profit.mjs'
 import {currentRevenueMonth,futureRevenueMonth,completedRevenuePeriod,currentRevenueComparison,unavailableRevenueComparison,revenueComparisonValues,unavailableRevenueForecast} from './revenue-period.mjs'
@@ -5469,7 +5470,7 @@ function App() {
           </div>
           <RmsHeaderActions key={session?.user?.id} bell={<RmsBellIcon/>} help={<RmsHelpIcon/>} lang={lang} name={userName} initial={userInitial} isAdmin={isAdmin}
             toastEvent={RMS_TOAST_EVENT} onSelect={setSection} onLogout={logout}
-            accountId={session?.user?.id} loadSystemStatus={isAdmin?rmsLoadAdminNotificationSummary:undefined}
+            accountId={session?.user?.id} loginIdentifier={session?.user?.login_name||session?.user?.email} loadSystemStatus={isAdmin?rmsLoadAdminNotificationSummary:undefined}
             onBackup={isAdmin?()=>{setBackupSettingsRequest(value=>value+1);setSection('settings')}:undefined}
             links={visibleSections.filter(item=>['dashboard','revenue','reports','settings'].includes(item.id)).map(item=>({id:item.id,label:t(item.key)}))}/>
         </div>

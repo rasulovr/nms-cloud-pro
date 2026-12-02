@@ -1,6 +1,7 @@
 import React, {useEffect,useId,useRef,useState} from 'react'
 import './rms-header-actions.css'
 import {backupHealth} from './rmsSystemNotifications.mjs'
+import {loginNoticeStorageKey,readBrowserLoginFailures} from './rmsLoginNoticeHistory.mjs'
 
 const copy = {
   ru:{events:'Уведомления',help:'Помощь',profile:'Профиль',session:'Операции в этой сессии',empty:'В этой сессии пока нет уведомлений.',clear:'Очистить список',close:'Закрыть',settings:'Настройки',logout:'Выйти',user:'Пользователь',role:'Роль',admin:'Администратор',links:'Быстрый переход',success:'Готово',warning:'Внимание',error:'Ошибка',info:'Статус',helpText:'Выбери нужный раздел ниже. В «Выручке» можно выбрать дату и филиал. В «Отчётах» — период и тип отчёта.'},
@@ -16,8 +17,8 @@ const formatTime=(value,lang)=>{
   return Number.isFinite(time)?new Intl.DateTimeFormat(lang==='az'?'az-AZ':'ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'}).format(time):null;
 };
 const noticeCopy = {
-  ru:{backupUnknown:'Бэкап не подтверждён',backupOk:'Бэкап подтверждён',backupWarning:'Нет бэкапа более 3 дней',backupCritical:'Нет бэкапа более 7 дней',loginOk:'Входы: без инцидентов',loginWarning:'Неудачные входы',loginCritical:'Есть блокировки входа',access:'Изменения прав',unavailable:'Статус системы недоступен'},
-  az:{backupUnknown:'Ehtiyat nüsxə təsdiqlənməyib',backupOk:'Ehtiyat nüsxə təsdiqlənib',backupWarning:'3 gündən çoxdur nüsxə yoxdur',backupCritical:'7 gündən çoxdur nüsxə yoxdur',loginOk:'Girişlər: insident yoxdur',loginWarning:'Uğursuz girişlər',loginCritical:'Giriş bloklanıb',access:'İcazə dəyişiklikləri',unavailable:'Sistem vəziyyəti əlçatan deyil'}
+  ru:{backupUnknown:'Бэкап не подтверждён',backupOk:'Бэкап подтверждён',backupWarning:'Нет бэкапа более 3 дней',backupCritical:'Нет бэкапа более 7 дней',loginOk:'Счётчик RMS: 0 неудачных входов',loginWarning:'Неудачные входы',loginCritical:'Есть блокировки входа',access:'Изменения прав',unavailable:'Статус системы недоступен'},
+  az:{backupUnknown:'Ehtiyat nüsxə təsdiqlənməyib',backupOk:'Ehtiyat nüsxə təsdiqlənib',backupWarning:'3 gündən çoxdur nüsxə yoxdur',backupCritical:'7 gündən çoxdur nüsxə yoxdur',loginOk:'RMS sayğacı: 0 uğursuz giriş',loginWarning:'Uğursuz girişlər',loginCritical:'Giriş bloklanıb',access:'İcazə dəyişiklikləri',unavailable:'Sistem vəziyyəti əlçatan deyil'}
 }
 
 export function RmsBackupOverview({load,lang}) {
@@ -51,7 +52,7 @@ function Notice({label,summary,severity='info',defaultOpen=false,children}) {
     </details>
   </li>;
 }
-function SystemNotices({state,lang,onRetry,onBackup,releaseChanged}) {
+function SystemNotices({state,lang,onRetry,onBackup,releaseChanged,browserFailures}) {
   const locale=lang==='az'?'az':'ru', u=systemCopy[locale], short=noticeCopy[locale], data=state.data;
   const health=data?backupHealth(data.last_backup_at,data.monitoring_since,Date.parse(data.checked_at)):null;
   const backupLabel=health?({success:short.backupOk,info:short.backupUnknown,warning:short.backupWarning,critical:short.backupCritical})[health.severity]:null;
@@ -77,6 +78,10 @@ function SystemNotices({state,lang,onRetry,onBackup,releaseChanged}) {
           <p>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</p>
         </Notice>}
       </>}
+      {browserFailures&&<Notice defaultOpen label={locale==='ru'?'Неудачные входы в этом браузере':'Bu brauzerdə uğursuz girişlər'}
+        summary={String(browserFailures.count)+(browserFailures.capped?'+':'')} severity="warning">
+        <p>{locale==='ru'?'За последние 24 часа, для текущего аккаунта. Последняя попытка:':'Son 24 saatda, cari hesab üzrə. Son cəhd:'} {formatTime(browserFailures.last,lang)}</p>
+      </Notice>}
       {release&&<Notice defaultOpen label={releaseChanged?u.updated:u.release}><p>{u.release}: <b>{release}</b></p></Notice>}
     </ul>
     {!data&&!state.error&&<p role="status">{u.loading}</p>}
@@ -84,12 +89,27 @@ function SystemNotices({state,lang,onRetry,onBackup,releaseChanged}) {
 }
 const Chevron = () => <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
 
-export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,links=[],onSelect,onLogout,toastEvent,loadSystemStatus,onBackup,accountId}) {
+export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,links=[],onSelect,onLogout,toastEvent,loadSystemStatus,onBackup,accountId,loginIdentifier}) {
   const ui=copy[lang==='az'?'az':'ru'];
   const [active,setActive]=useState(null),[items,setItems]=useState([]),[readThrough,setReadThrough]=useState(0);
   const box=useRef(null),panel=useRef(null),buttons=useRef({}),sequence=useRef(0),id=useId();
   const [system,setSystem]=useState({data:null,error:false});
   const [recheck,setRecheck]=useState(0);
+  const [browserFailures,setBrowserFailures]=useState(null);
+  useEffect(()=>{
+    if(!isAdmin||!loginIdentifier){setBrowserFailures(null);return;}
+    let alive=true,latest=0;
+    const refresh=async()=>{
+      const run=++latest;
+      const result=await readBrowserLoginFailures(loginIdentifier);
+      if(alive&&latest===run)setBrowserFailures(result);
+    };
+    const onStorage=event=>{if(event.key===loginNoticeStorageKey||event.key===null)refresh();};
+    refresh();
+    const timer=setInterval(refresh,60000);
+    window.addEventListener('storage',onStorage);
+    return ()=>{alive=false;clearInterval(timer);window.removeEventListener('storage',onStorage);};
+  },[isAdmin,loginIdentifier,active]);
   useEffect(()=>{
     if(!loadSystemStatus)return;
     let alive=true,busy=false;
@@ -121,7 +141,7 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
       else if(seen!==release){setVersionUnread(true);setVersionShown(true)}
     } catch {}
   },[releaseKey]);
-  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(!!(system.data?.internal_attempts||system.data?.internal_locks))+Number(versionUnread&&!!loadSystemStatus);
+  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(!!(system.data?.internal_attempts||system.data?.internal_locks||browserFailures))+Number(versionUnread&&!!loadSystemStatus);
   const displayName=isAdmin?'Admin':name||ui.user;
   const markRead=()=>setReadThrough(sequence.current);
   const unread=items.filter(item=>item.id>readThrough).length;
@@ -167,7 +187,7 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
     )}
     {active&&<section id={id+'-panel'} aria-labelledby={id+'-'+active} tabIndex={-1} ref={panel} className="rms-ha-panel">
       <div className="rms-ha-head"><strong>{ui[active]}</strong><button type="button" onClick={close} aria-label={ui.close}>×</button></div>
-      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}{items.length?<><p>{ui.session}</p><ol className="rms-ha-system-list rms-ha-history">{items.map(item=><Notice key={item.id} label={item.message} severity={item.type==='error'?'critical':item.type}><p><strong>{ui[item.type]}:</strong> {item.message}</p></Notice>)}</ol>
+      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} browserFailures={browserFailures} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}{items.length?<><p>{ui.session}</p><ol className="rms-ha-system-list rms-ha-history">{items.map(item=><Notice key={item.id} label={item.message} severity={item.type==='error'?'critical':item.type}><p><strong>{ui[item.type]}:</strong> {item.message}</p></Notice>)}</ol>
         <button type="button" className="rms-ha-link" onClick={()=>{setItems([]);markRead();panel.current?.focus();}}>{ui.clear}</button></>:!loadSystemStatus&&<p>{ui.empty}</p>}</>}
       {active==='help'&&<><p>{ui.helpText}</p>{links.length>0&&<nav aria-label={ui.links}>{links.map(link=><button className="rms-ha-link" key={link.id} type="button" onClick={()=>go(link.id)}>{link.label}</button>)}</nav>}</>}
       {active==='profile'&&<><p>{name||displayName} · {ui.role}: {isAdmin?ui.admin:ui.user}</p>

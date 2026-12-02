@@ -5,7 +5,14 @@ const fixture=`<meta charset="utf-8"><meta name="viewport" content="width=device
 import React from '/node_modules/.vite/deps/react.js';
 import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
 import Header,{RmsBackupOverview} from '/src/RmsHeaderActions.jsx';
+import {recordBrowserLoginFailure} from '/src/rmsLoginNoticeHistory.mjs';
 const q=new URLSearchParams(location.search);
+if(q.has('local-failures')){
+  localStorage.clear();
+  await recordBrowserLoginFailure('fixture@example.test',Date.now()-2000);
+  await recordBrowserLoginFailure('fixture@example.test',Date.now()-1000);
+  await recordBrowserLoginFailure('different@example.test',Date.now()-1000);
+}
 const today=new Date('2026-12-02T00:00Z');
 const load=async()=>q.has('fail')?{error:true}:{data:{
   monitoring_since:new Date(+today-Number(q.get('days')||1)*86400000).toISOString(),
@@ -14,7 +21,7 @@ const load=async()=>q.has('fail')?{error:true}:{data:{
 }};
 const R=React.createElement,admin=!q.has('staff');
 const App=()=>{const [backup,showBackup]=React.useState(false);return R('div',{className:'rms-pro-shell'},R(Header,{
-  isAdmin:admin,lang:q.get('lang')||'ru',loadSystemStatus:admin?load:undefined,toastEvent:'fixture',
+  isAdmin:admin,loginIdentifier:'fixture@example.test',lang:q.get('lang')||'ru',loadSystemStatus:admin?load:undefined,toastEvent:'fixture',
   onBackup:()=>showBackup(true)
 }),backup&&R(RmsBackupOverview,{load,lang:'ru'}))};
 ReactDOM.createRoot(document.getElementById('root')).render(R(App));</script>`;
@@ -57,9 +64,16 @@ try {
     await page.getByRole('heading',{name:'Автоматический бэкап'}).waitFor();
     await page.getByText(query.includes('verified')?'Последняя подтверждённая копия:':'Пока нет подтверждённой полной резервной копии.',{exact:!query.includes('verified')}).waitFor();
   }
+  await page.goto(url+'?local-failures&fail');
+  await page.getByRole('button',{name:'Уведомления'}).click();
+  const failed=page.locator('details[open] > summary').filter({hasText:'Неудачные входы в этом браузере'});
+  await failed.waitFor();
+  assert.equal(await failed.locator('span').textContent(),'2');
+  await page.getByText(/За последние 24 часа/).waitFor();
   await page.goto(url+'?staff');
   await page.getByRole('button',{name:'Уведомления'}).click();
   assert.equal(await page.getByText('Бэкап не подтверждён').count(),0);
+  assert.equal(await page.getByText('Неудачные входы в этом браузере').count(),0);
   const long='Очень длинное сообщение о выполненной операции. '.repeat(5).trim();
   await page.evaluate(message=>window.dispatchEvent(new CustomEvent('fixture',{detail:{message,type:'error'}})),long);
   const entry=page.locator('summary').filter({hasText:long});

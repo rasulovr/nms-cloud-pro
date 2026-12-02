@@ -32,7 +32,8 @@ function Login({ lang, setLang, t, onSignedIn }) {
       const rawLogin = String(login || '').trim()
       const rawPassword = String(password || '')
       const loginGuard = await rmsGetSharedLoginGuardState(rawLogin)
-      const failLogin = async (message = t('login_error')) => {
+      const failLogin = async (message = t('login_error'), recordFailure = true) => {
+        if (recordFailure) await recordBrowserLoginFailure(rawLogin)
         const failedState = await rmsRegisterSharedFailedLogin(rawLogin)
         stopProgress()
         if (failedState.locked) {
@@ -93,7 +94,7 @@ function Login({ lang, setLang, t, onSignedIn }) {
         return
       }
 
-      return await failLogin(error?.message || t('login_error'))
+      return await failLogin(error?.message || t('login_error'),isInvalidPasswordError(error))
     } catch (e) {
       stopProgress()
       setError(e?.message || t('login_error'))
