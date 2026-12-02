@@ -1,15 +1,35 @@
 .qr-extra-line-text { white-space: pre-line; overflow-wrap: anywhere; }
 .qr-extra-socials { display: flex; gap: .35rem .8rem; flex-wrap: wrap; }
 .app-shell .qr-dish-rating { display: grid; gap: .35rem; padding: .65rem 0; margin: .45rem 0 .7rem; border-top: 1px solid rgba(167,145,114,.28); }
-.app-shell .qr-dish-rating-stars { display: flex; flex-wrap: wrap; }
+.app-shell .qr-dish-rating-stars {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: min(100%, 250px); justify-self: center;
+}
 .app-shell .qr-dish-rating-stars button {
-  display: inline-grid; place-items: center; padding: 0; min-width: 44px; min-height: 44px;
+  display: inline-grid; place-items: center; padding: 0; min-width: 0; min-height: 44px;
   color: inherit; font-size: 1.55rem; line-height: 1; background: none; border: 0; border-radius: .4rem;
 }
 .app-shell .qr-dish-rating-stars button[data-filled=true] { color: #bf8443; }
 .app-shell .qr-dish-rating-stars button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-.app-shell .qr-dish-rating-retry { justify-self: start; }
-.app-shell .product-title:has(.qr-dish-score) { display: flex; align-items: baseline; gap: .25rem .55rem; flex-wrap: wrap; }
+.app-shell .qr-dish-rating-retry { justify-self: center; }
+/* Older card themes use block or flex with !important. Keep the score in a
+   dedicated column in each theme, while allowing long dish names to wrap. */
+html body .app-shell .product-card .product-title:has(> .qr-dish-score) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  column-gap: clamp(.25rem, 2vw, .55rem);
+}
+html body .app-shell .product-card .product-title:has(> .qr-dish-score) > h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+html body .app-shell .product-card .product-title > .qr-dish-score {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
 .app-shell .qr-dish-score { display: inline-flex; align-items: baseline; gap: .2em; white-space: nowrap; font-size: .82rem; font-variant-numeric: tabular-nums; color: inherit; }
 .app-shell .qr-dish-score > span { color: #a26427; }
 .app-shell .qr-dish-score small { font-size: .78em; opacity: .75; }
