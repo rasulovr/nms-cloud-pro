@@ -4,9 +4,9 @@ import {qrExtraInfo,qrInfoUrl} from './qrExtraInfo.mjs';
 import './QRExtraGuest.css';
 
 const strings={
-  ru:{address:'Адрес',phone:'Телефон',about:'О заведении',website:'Сайт',rating:'Оценить блюдо',rated:'Твоя оценка',wait:'Загрузка оценок…',failed:'Не удалось загрузить или сохранить оценку',retry:'Попробовать снова',empty:'Пока нет оценок',preview:'В предпросмотре оценки не сохраняются',score:n=>'Оценка '+n+' из 5'},
-  az:{address:'Ünvan',phone:'Telefon',about:'Məkan haqqında',website:'Vebsayt',rating:'Yeməyi qiymətləndir',rated:'Sənin qiymətin',wait:'Qiymətlər yüklənir…',failed:'Qiyməti yükləmək və ya saxlamaq mümkün olmadı',retry:'Yenidən cəhd et',empty:'Hələ qiymət yoxdur',preview:'Önizləmədə qiymətlər yadda saxlanmır',score:n=>'Qiymət: '+n+' / 5'},
-  en:{address:'Address',phone:'Phone',about:'About',website:'Website',rating:'Rate this dish',rated:'Your rating',wait:'Loading ratings…',failed:'Could not load or save the rating',retry:'Try again',empty:'No ratings yet',preview:'Ratings are not saved in preview',score:n=>'Rate '+n+' out of 5'},
+  ru:{address:'Адрес',phone:'Телефон',about:'О заведении',website:'Сайт',rating:'Оценить блюдо',rated:'Твоя оценка сохранена',wait:'Загрузка оценок…',failed:'Не удалось загрузить или сохранить оценку',retry:'Попробовать снова',empty:'Пока нет оценок',preview:'В предпросмотре оценки не сохраняются',score:n=>'Оценка '+n+' из 5'},
+  az:{address:'Ünvan',phone:'Telefon',about:'Məkan haqqında',website:'Vebsayt',rating:'Yeməyi qiymətləndir',rated:'Qiymətin yadda saxlanıldı',wait:'Qiymətlər yüklənir…',failed:'Qiyməti yükləmək və ya saxlamaq mümkün olmadı',retry:'Yenidən cəhd et',empty:'Hələ qiymət yoxdur',preview:'Önizləmədə qiymətlər yadda saxlanmır',score:n=>'Qiymət: '+n+' / 5'},
+  en:{address:'Address',phone:'Phone',about:'About',website:'Website',rating:'Rate this dish',rated:'Your rating is saved',wait:'Loading ratings…',failed:'Could not load or save the rating',retry:'Try again',empty:'No ratings yet',preview:'Ratings are not saved in preview',score:n=>'Rate '+n+' out of 5'},
 };
 
 export function QRExtraGuestInfo({name,info,language,t,WifiQr}){
@@ -39,10 +39,38 @@ function ratingVoter(){
     return next;
   } catch {return volatileVoter||(volatileVoter=crypto.randomUUID());}
 }
-export function QRExtraDishRating({menuId,productId,language,preview}){
+export function QRDishScore({value,language}){
+  if(!value?.votes||!Number.isFinite(Number(value.average_score)))return null;
+  const score=new Intl.NumberFormat(language,{minimumFractionDigits:1,maximumFractionDigits:1}).format(Number(value.average_score));
+  const description={ru:`Оценка ${score} из 5 · голосов: ${value.votes}`,az:`Qiymət: ${score} / 5 · səslər: ${value.votes}`,en:`Rated ${score} out of 5 · votes: ${value.votes}`}[language];
+  return <span className="qr-dish-score" role="img" aria-label={description} title={description}><span aria-hidden="true">★</span> {score}<small aria-hidden="true">/5</small></span>;
+}
+export function useQRDishScores(scope,enabled){
+  const [value,setValue]=useState({scope:null,items:new Map()});
+  useEffect(()=>{
+    if(!enabled||!scope)return;
+    let active=true;
+    const req=new AbortController();
+    const timer=setTimeout(()=>req.abort(),7000);
+    (async()=>{try{
+      const {data,error}=await supabase.rpc('rms_qr_rating_summaries',{p_scope:scope}).abortSignal(req.signal);
+      if(active&&!error&&Array.isArray(data))setValue(old=>({scope,items:new Map([...data.map(row=>[String(row.item_id),row]),...(old.scope===scope?old.items:[])])}));
+    }catch{}finally{clearTimeout(timer);}})();
+    return()=>{active=false;req.abort();clearTimeout(timer);};
+  },[scope,enabled]);
+  function update(id,row){
+    if(row?.votes)setValue(old=>({scope,items:new Map([...(old.scope===scope?old.items:[]),[String(id),row]])}));
+  }
+  return [enabled&&value.scope===scope?value.items:null,update];
+}
+export function QRExtraDishRating({menuId,productId,language,preview,native=false,onVote}){
   const t=strings[language]||strings.en;
   const [result,setResult]=useState(null),[busy,setBusy]=useState(!preview),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
   const requestRef=React.useRef(null);
+  const submitting=React.useRef(false);
+  const rate=(score,signal)=>supabase.rpc(native?'rms_branch_qr_rating':'rms_extra_qr_rating',{
+    [native?'p_branch':'p_menu']:menuId,p_item:String(productId),p_voter:ratingVoter(),p_score:score
+  }).abortSignal(signal).maybeSingle();
   useEffect(()=>{
     if(preview)return;
     const req=new AbortController();
@@ -51,31 +79,33 @@ export function QRExtraDishRating({menuId,productId,language,preview}){
     const timeout=setTimeout(()=>req.abort(),10000);
     (async()=>{
       try {
-        const {data,error:failure}=await supabase.rpc('rms_extra_qr_rating',{p_menu:menuId,p_item:productId,p_voter:ratingVoter(),p_score:null}).abortSignal(req.signal).maybeSingle();
+        const {data,error:failure}=await rate(null,req.signal);
         if(failure||!data)throw failure||new Error('unavailable');
         if(requestRef.current===req)setResult(data);
       }catch{if(requestRef.current===req)setError(true);}
       finally{clearTimeout(timeout);if(requestRef.current===req)setBusy(false);}
     })();
     return()=>{requestRef.current=null;req.abort();clearTimeout(timeout);};
-  },[menuId,productId,preview,attempt]);
+  },[menuId,productId,preview,native,attempt]);
   async function vote(score){
-    if(preview||busy||!result)return;
+    if(preview||busy||!result||result.my_score||submitting.current)return;
     const req=requestRef.current;
     if(!req)return;
-    const voteRequest=AbortSignal.timeout(10000);
+    submitting.current=true;
+    const voteRequest=new AbortController();
+    const timer=setTimeout(()=>voteRequest.abort(),10000);
     setBusy(true);setError(false);
     try{
-      const {data,error:failure}=await supabase.rpc('rms_extra_qr_rating',{p_menu:menuId,p_item:productId,p_voter:ratingVoter(),p_score:score}).abortSignal(voteRequest).maybeSingle();
+      const {data,error:failure}=await rate(score,voteRequest.signal);
       if(failure||!data)throw failure||new Error('unavailable');
-      if(requestRef.current===req)setResult(data);
+      if(requestRef.current===req){setResult(data);onVote?.(productId,data);}
     }catch{if(requestRef.current===req)setError(true);}
-    finally{if(requestRef.current===req)setBusy(false);}
+    finally{clearTimeout(timer);submitting.current=false;if(requestRef.current===req)setBusy(false);}
   }
   const selected=result?.my_score||0;
   return <section className="qr-dish-rating" aria-label={t.rating} aria-busy={busy}>
     <b>{selected?t.rated:t.rating}</b>
-    <div className="qr-dish-rating-stars">{[1,2,3,4,5].map(score=><button type="button" key={score} disabled={preview||busy||!result}
+    <div className="qr-dish-rating-stars">{[1,2,3,4,5].map(score=><button type="button" key={score} disabled={preview||busy||!result||Boolean(selected)}
       aria-label={t.score(score)} aria-pressed={selected===score} data-filled={selected>=score} onClick={()=>void vote(score)}>{selected>=score?'★':'☆'}</button>)}</div>
     <small role="status">{preview?t.preview:error?t.failed:busy?t.wait:result?.votes?
       new Intl.NumberFormat(language,{minimumFractionDigits:1,maximumFractionDigits:1}).format(Number(result.average_score))+' / 5 · '+result.votes:t.empty}</small>

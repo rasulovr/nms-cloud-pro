@@ -36,7 +36,7 @@ export function QRExtraRatingsEditor({enabled,busy,onSave}){
   const [checked,setChecked]=useState(enabled);
   return <form className="qb-form" onSubmit={e=>{e.preventDefault();void onSave(checked);}}>
     <h4>Рейтинг блюд</h4>
-    <p>Гость сможет поставить от 1 до 5 звёзд в карточке блюда. С одного браузера сохраняется одна оценка на блюдо; её можно изменить. Когда рейтинг выключен, прежние оценки сохраняются, но гости их не видят.</p>
+    <p>Гость сможет поставить от 1 до 5 звёзд в карточке блюда. С одного браузера можно оценить блюдо только один раз. Первую оценку нельзя изменить. Когда рейтинг выключен, прежние оценки сохраняются, но гости их не видят.</p>
     <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Показывать рейтинг блюд</label>
     <button type="submit" className="small primary" disabled={busy||enabled===checked}>Сохранить в черновик</button>
   </form>;

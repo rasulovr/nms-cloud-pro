@@ -1,3 +1,4 @@
+export const qrFeedbackBranches = Object.freeze(['BC2','BC4','BC5']);
 export const qrExtraInfoLimits = Object.freeze({
   about:600, working_hours:200, address:240, phone:40,
   wifi_name:64, wifi_password:64, instagram:300, facebook:300, tiktok:300, website:300

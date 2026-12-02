@@ -1,5 +1,5 @@
-import {QRExtraGuestInfo,QRExtraDishRating} from './QRExtraGuest';
-import {qrWifiEscape} from './qrExtraInfo.mjs';
+import {QRExtraGuestInfo,QRExtraDishRating,QRDishScore,useQRDishScores} from './QRExtraGuest';
+import {qrWifiEscape,qrFeedbackBranches} from './qrExtraInfo.mjs';
 import ExtraMenuSource from './ExtraPublishedQR'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
@@ -374,6 +374,11 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
   // Keep the classic header available without touching branch data or guest preferences.
   const [liveBranchDoc, setBuilderLive] = useState(null);
   const builderLive = isIndependent ? independentMenu.document : branchPreview ? branchPreview.draft : liveBranchDoc;
+  const supportsFeedback = isIndependent || qrFeedbackBranches.includes(branch);
+  const ratingEnabled = supportsFeedback && builderLive?.ratings_enabled === true;
+  const customVenueInfo = isIndependent || (supportsFeedback && Boolean(builderLive?.venue_info));
+  const ratingScope = isIndependent ? menuId : branch;
+  const [dishScores,recordDishScore] = useQRDishScores(ratingScope,ratingEnabled&&!preview);
   const winterHeader = bc5Appearance && new URLSearchParams(window.location.search).get("header") !== "classic" && !(builderLive?.winter_featured?.restore_classic === true && builderLive.winter_featured.enabled !== true);
   const [bc4Variant, setBc4Variant] = useState("");
   const [bowlCounts,setBowlCounts]=useState({});
@@ -555,13 +560,13 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     return () => { active = false; };
   }, [branch,branchPreview?.draft]);
   useEffect(() => {
-    if(isIndependent||preview)return;
+    if(isIndependent||preview||customVenueInfo)return;
     let active = true;
     supabase.from("rms_qr_info").select("branch_id,wifi_name,wifi_password,working_hours,instagram").eq("branch_id", branch).maybeSingle().then(({ data }) => {
       if (active) setBranchInfo(data || null);
     });
     return () => { active = false; };
-  }, [branch]);
+  }, [branch,preview,isIndependent,customVenueInfo]);
   useEffect(() => {
     if(isIndependent||preview)return;
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, current) => {
@@ -1292,7 +1297,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
                     {isStopped && <b>{t.unavailable}</b>}
                   </button>
                   <div className="product-body">
-                    <div className="product-title"><h3>{qrMenuTitle(product.name, language)}</h3></div>
+                    <div className="product-title"><h3>{qrMenuTitle(product.name, language)}</h3>{ratingEnabled&&<QRDishScore value={dishScores?.get(String(product.id))} language={language}/>}</div>
                     {product.description && <p className="qr-card-description">{product.description}</p>}
                     {product.options.length > 0 && <div className="product-options">{product.options.map((option) => <small key={option}>{option}</small>)}</div>}
                     <div className="product-footer">
@@ -1395,11 +1400,11 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
           {approvedMenuDesign && <small>{language==="ru"?"Данные о погоде:":language==="az"?"Hava məlumatı:":"Weather data:"} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · {language==="ru"?"Температура округлена":language==="az"?"Temperatur yuvarlaqlaşdırılıb":"Temperature rounded"}</small>}
           <span className="eyebrow">{branchName}</span><h2>{t.information}</h2>
           <div className="info-grid">
-            {isIndependent&&<QRExtraGuestInfo name={branchName} info={builderLive?.venue_info} language={language} t={t} WifiQr={WifiQr}/>}
-            {!isIndependent&&<article><span>◷</span><div><b>{t.hours}</b><p>{t.schedule}<br />{t.sunday}</p></div></article>}
-            {!isIndependent&&!preview&&<article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>}
-            {!isIndependent&&<article><span>◎</span><div><b>{t.branch}</b><p>{branchName}</p></div></article>}
-            {!isIndependent&&<article><span>◌</span><div><b>{t.social}</b><p><a href="https://instagram.com/baristachefaz" target="_blank" rel="noreferrer">@baristachefaz</a></p></div></article>}
+            {customVenueInfo&&<QRExtraGuestInfo name={branchName} info={builderLive?.venue_info} language={language} t={t} WifiQr={WifiQr}/>}
+            {!customVenueInfo&&<article><span>◷</span><div><b>{t.hours}</b><p>{t.schedule}<br />{t.sunday}</p></div></article>}
+            {!customVenueInfo&&!preview&&<article className="wifi-info-card"><span>⌁</span><div><b>{t.wifi}</b><div className="wifi-details">{branchInfo?.wifi_password ? <><div className="wifi-credentials"><p><small>SSID</small><strong>{branchInfo?.wifi_name || "Wi‑Fi"}</strong></p><p><small>Пароль</small><strong>{branchInfo.wifi_password}</strong></p></div><WifiQr ssid={branchInfo?.wifi_name || "Wi‑Fi"} password={branchInfo.wifi_password} /></> : <p>Пароль Wi‑Fi пока не задан в настройках QR Menu.</p>}</div></div></article>}
+            {!customVenueInfo&&<article><span>◎</span><div><b>{t.branch}</b><p>{branchName}</p></div></article>}
+            {!customVenueInfo&&<article><span>◌</span><div><b>{t.social}</b><p><a href="https://instagram.com/baristachefaz" target="_blank" rel="noreferrer">@baristachefaz</a></p></div></article>}
           </div>
           {!isIndependent&&!preview&&<button className="primary-button" onClick={() => callWaiter("waiter")}>{t.waiter}</button>}
         </section>}
@@ -1442,7 +1447,7 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     })}
   </fieldset>}
   {selectedProduct.options.length > 0 && <div className="modal-options">{selectedProduct.options.map((option) => <small key={option}>{option}</small>)}</div>}
-              {isIndependent&&builderLive?.ratings_enabled===true&&<QRExtraDishRating key={selectedProduct.id} menuId={menuId} productId={selectedProduct.id} language={language} preview={preview}/>}
+              {ratingEnabled&&<QRExtraDishRating key={ratingScope+":"+selectedProduct.id} menuId={ratingScope} productId={selectedProduct.id} language={language} preview={preview} native={!isIndependent} onVote={recordDishScore}/>}
               {pairings.length > 0 && <div className="pairings">
                   <div className="pairing-grid">
                     {pairings.map((product) => <article key={product.id}>

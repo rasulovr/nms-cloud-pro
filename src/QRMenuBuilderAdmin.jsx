@@ -1,3 +1,4 @@
+import {qrFeedbackBranches} from './qrExtraInfo.mjs';
 import {QRExtraInfoEditor,QRExtraRatingsEditor} from './QRExtraSettings';
 import RmsLoading from './RmsLoading.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -108,6 +109,8 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
   const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
   const [loadingMenu,setLoadingMenu]=useState(true),[loadAttempt,setLoadAttempt]=useState(0);
   const [scheduleCategory,setScheduleCategory]=useState('');
+  const hasFeedback=Boolean(extraMenu)||qrFeedbackBranches.includes(branch);
+  const [venueFallback,setVenueFallback]=useState(null);
   const [tab,setTab]=useState('preview'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
   const [editId,setEditId]=useState(''),[edit,setEdit]=useState(blank);
@@ -152,6 +155,13 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
     }).catch(e=>{if(active)setStatus(errText(e));}).finally(()=>{if(active)setLoadingMenu(false);});
     return()=>{active=false;};
   },[branch,extraMenu?.id,loadAttempt]);
+  useEffect(()=>{
+    if(extraMenu||!hasFeedback||!loaded||tab!=='info'||doc.venue_info)return;
+    let active=true;
+    supabase.from('rms_qr_info').select('working_hours,address,phone,wifi_name,wifi_password,instagram,facebook,tiktok,website').eq('branch_id',branch).maybeSingle()
+      .then(({data})=>{if(active)setVenueFallback({data:data||null});},()=>{if(active)setVenueFallback({data:null});});
+    return()=>{active=false;};
+  },[extraMenu?.id,hasFeedback,loaded,tab,branch,Boolean(doc.venue_info)]);
   const allCats=useMemo(()=>new Map([...qrBuilderCategorySources(base,doc.items).map(p=>[p.category,qrBuilderText(p.categoryNames,'ru')||localizeCategory(p.category,'ru')||p.category]),...Object.entries(doc.categories).map(([k,x])=>[k,qrBuilderText(x.names,'ru')])]),[base,doc.categories,doc.items]);
   const archivedCategoryIds=useMemo(()=>qrBuilderArchivedCategoryIds(doc,base),[doc,base]);
   const archivedCategories=[...allCats].filter(([id])=>archivedCategoryIds.has(id));
@@ -307,7 +317,7 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {workspaceSections.filter(x=>(!x.extra||extraMenu)&&(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+        {workspaceSections.filter(x=>(!x.extra||hasFeedback)&&(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
           disabled={busy||hasUnstoredOrder&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');if(id==='categories'&&!hasUnstoredOrder)chooseCategory('');setTab(id);}}>
           <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}
@@ -322,8 +332,10 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
         <BranchGuestPreview branch={branch} draft={doc} name={branchName}/>}
     </React.Suspense>}
     {tab==='qr-code'&&printPanel}
-    {extraMenu&&loaded&&tab==='info'&&<QRExtraInfoEditor value={doc.venue_info} busy={busy} onSave={venue_info=>write({...doc,venue_info})}/>}
-    {extraMenu&&loaded&&tab==='ratings'&&<QRExtraRatingsEditor enabled={doc.ratings_enabled===true} busy={busy} onSave={ratings_enabled=>write({...doc,ratings_enabled})}/>}
+    {hasFeedback&&loaded&&tab==='info'&&(extraMenu||doc.venue_info||venueFallback?
+      <QRExtraInfoEditor value={doc.venue_info??venueFallback?.data} busy={busy} onSave={venue_info=>write({...doc,venue_info})}/>:
+      <RmsLoading label="Загрузка информации…"/>)}
+    {hasFeedback&&loaded&&tab==='ratings'&&<QRExtraRatingsEditor enabled={doc.ratings_enabled===true} busy={busy} onSave={ratings_enabled=>write({...doc,ratings_enabled})}/>}
     {loaded&&tab==='schedule'&&<QRDisplayScheduleEditor key={scheduleCategory} focusCategory={scheduleCategory} categories={[...cats]} newItems={scheduleNewItems} offers={scheduleOffers}
       schedule={doc.display_schedule} busy={busy} onSave={schedule=>write({...doc,display_schedule:schedule})}/>}
     {loaded&&tab==='categories'&&<>

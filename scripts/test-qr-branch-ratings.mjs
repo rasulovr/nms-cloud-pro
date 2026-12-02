@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import {projectBC4} from '../src/bc4MenuProjection.mjs';
+import {projectBC5} from '../src/bc5MenuProjection.mjs';
+const doc=n=>readFileSync(new URL('../supabase/migrations/'+n+'.sql',import.meta.url),'utf8');
+const db=new PGlite();
+const q=async(s,a=[]) => (await db.query(s,a)).rows;
+const first=async(s,a=[]) => (await q(s,a))[0];
+const id2='ab7a06c4-a585-498a-80aa-61e8214994bd', add='de799b24-fc5a-4b14-950d-1ca65226743a', voter='a34694a5-31f3-447a-b36c-91d12a0c89df';
+const other='0c986573-1830-4f87-80ae-3ad98287c27a';
+const branches={BC4:projectBC4,BC5:projectBC5};
+const keys={};
+try {
+  await db.exec(`create role anon; create role authenticated;
+    create function public.rms_security_is_protected_admin() returns boolean language sql stable as $$select current_setting('test.admin',true)='yes'$$;
+    create table public.rms_qr_builder_live(branch_code text primary key,document jsonb);
+    create function public.qr_get_public_menu(text) returns table(id uuid) language sql stable as $$select '${id2}'::uuid where $1='BC2'$$;`);
+  await db.exec(doc('20261201125500_rms_independent_qr_menus'));
+  await db.exec('alter table rms_qr_extra.menus add column purge_at timestamptz');
+  await db.exec(doc('20261201191800_rms_extra_qr_info_ratings'));
+  await db.exec(doc('20261201200000_rms_qr_branch_ratings'));
+  for(const [branch,projection] of Object.entries(branches)){
+    const catalogue=JSON.parse(readFileSync(new URL('../src/'+branch.toLowerCase()+'InPlaceCatalogue.json',import.meta.url)));
+    keys[branch]=[...new Set(projection(catalogue).filter(x=>!x.addon&&x.is_available!==false&&!x.is_stopped).map(x=>String(x.id)))].sort();
+    assert.deepEqual((await q('select item_key from rms_qr_extra.branch_rating_catalogue where branch_code=$1 order by item_key collate "C"',[branch])).map(x=>x.item_key),keys[branch]);
+  }
+  const branchDoc=(b,d)=>q('insert into public.rms_qr_builder_live values($1,$2) on conflict(branch_code) do update set document=excluded.document',[b,d]);
+  await branchDoc('BC2',{ratings_enabled:false,items:{}});
+  await branchDoc('BC4',{ratings_enabled:true,items:{[add]:{kind:'new'},[keys.BC4[1]]:{hidden:true}}});
+  await branchDoc('BC5',{ratings_enabled:true,items:{}});
+  const independent=(await first("insert into rms_qr_extra.menus(name) values('Demo') returning id")).id;
+  await db.exec(`insert into rms_qr_extra.docs(branch_id,revision,draft_document,live_revision,live_document)
+    values('${independent}',2,'{}',2,'{"ratings_enabled":true,"items":{"${add}":{"kind":"new"}}}');`);
+  const anon=()=>db.exec('set role anon');
+  const admin=()=>db.exec('reset role');
+  await anon();
+  const score=(b,i,s,user=voter)=>first('select * from public.rms_branch_qr_rating($1,$2,$3,$4)',[b,i,user,s]);
+  const summary=b=>q('select * from public.rms_qr_rating_summaries($1)',[b]);
+  const extra=(s,u=voter)=>first('select * from public.rms_extra_qr_rating($1,$2,$3,$4)',[independent,add,u,s]);
+  await assert.rejects(q('select * from rms_qr_extra.branch_ratings'),/permission denied/);
+  await assert.rejects(score('BC2',id2,5),/UNAVAILABLE/);
+  await assert.rejects(score('BC1',id2,5),/INVALID/);
+  await assert.rejects(score('BC4','unlisted-item',5),/UNAVAILABLE/);
+  await assert.rejects(score('BC4',keys.BC4[1],5),/UNAVAILABLE/);
+  await assert.rejects(score('BC4',keys.BC4[0],9),/INVALID/);
+  assert.equal((await score('BC4',keys.BC4[0],null)).votes,0);
+  assert.deepEqual(await score('BC4',keys.BC4[0],4),{votes:1,average_score:'4.0',my_score:4});
+  assert.deepEqual(await score('BC4',keys.BC4[0],1),{votes:1,average_score:'4.0',my_score:4});
+  assert.deepEqual(await score('BC4',keys.BC4[0],2,other),{votes:2,average_score:'3.0',my_score:2});
+  assert.equal((await score('BC4',add,5)).my_score,5);
+  assert.equal((await score('BC5',keys.BC5[0],2)).my_score,2);
+  assert.equal((await summary('BC4')).length,2);
+  assert.deepEqual(await summary('BC5'),[{item_id:keys.BC5[0],votes:1,average_score:'2.0'}]);
+  assert.deepEqual(await summary('BC1'),[]);
+  assert.equal((await extra(4)).my_score,4);
+  assert.equal((await extra(5)).my_score,4);
+  assert.deepEqual(await summary(independent),[{item_id:add,votes:1,average_score:'4.0'}]);
+  await admin(); await branchDoc('BC2',{ratings_enabled:true,items:{},venue_info:{working_hours:'09:00–22:00'}});
+  await anon(); assert.equal((await score('BC2',id2,5)).my_score,5);
+  await assert.rejects(score('BC2',add,5),/UNAVAILABLE/);
+  await admin(); await branchDoc('BC4',{ratings_enabled:false,items:{}});
+  await anon(); assert.deepEqual(await summary('BC4'),[]);await assert.rejects(score('BC4',keys.BC4[0],1),/UNAVAILABLE/);
+  await admin(); await branchDoc('BC4',{ratings_enabled:true,items:{}});
+  await anon(); assert.equal((await score('BC4',keys.BC4[0],null)).my_score,4);
+  console.log('PASS BC2, BC4, BC5 catalog scope; one immutable vote per browser and dish in existing and independent menus, optional visibility, per-branch aggregates and access boundaries');
+} finally{await db.close();}

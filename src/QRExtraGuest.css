@@ -9,3 +9,8 @@
 .app-shell .qr-dish-rating-stars button[data-filled=true] { color: #bf8443; }
 .app-shell .qr-dish-rating-stars button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .app-shell .qr-dish-rating-retry { justify-self: start; }
+.app-shell .product-title:has(.qr-dish-score) { display: flex; align-items: baseline; gap: .25rem .55rem; flex-wrap: wrap; }
+.app-shell .qr-dish-score { display: inline-flex; align-items: baseline; gap: .2em; white-space: nowrap; font-size: .82rem; font-variant-numeric: tabular-nums; color: inherit; }
+.app-shell .qr-dish-score > span { color: #a26427; }
+.app-shell .qr-dish-score small { font-size: .78em; opacity: .75; }
+.app-shell .qr-dish-rating-stars button[aria-pressed=true]:disabled { opacity: 1; }

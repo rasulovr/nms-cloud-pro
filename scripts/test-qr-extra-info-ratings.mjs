@@ -12,7 +12,7 @@ const call=async(sql,args=[]) => Object.values(await one(sql,args))[0];
 const builder=readFileSync(new URL('../src/QRMenu.jsx',import.meta.url),'utf8');
 assert.match(builder,/const blockOfferPageScroll = !preview && dayOfferPhase !== "hidden" && Boolean\(shownDayOffer\)/);
 assert.match(builder,/if \(!blockOfferPageScroll\) return undefined;[\s\S]*document.body.style.overflow = "hidden"/);
-assert.match(builder,/\{isIndependent&&builderLive\?\.ratings_enabled===true&&<QRExtraDishRating/);
+assert.match(builder,/\{ratingEnabled&&<QRExtraDishRating/);
 assert.equal(qrInfoUrl('instagram','@cafe'),'https://www.instagram.com/cafe');
 assert.equal(qrInfoUrl('tiktok','@demo'),'https://www.tiktok.com/@demo');
 assert.equal(qrInfoUrl('facebook','https://facebook.com.evil.invalid/cafe'),'');
