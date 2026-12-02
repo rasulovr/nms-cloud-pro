@@ -16,15 +16,16 @@ if(q.has('local-failures')){
 const today=new Date('2026-12-02T00:00Z');
 const load=async()=>q.has('fail')?{error:true}:{data:{
   monitoring_since:new Date(+today-Number(q.get('days')||1)*86400000).toISOString(),
-  checked_at:today.toISOString(),last_backup_at:q.has('verified')?today.toISOString():null,
+  checked_at:today.toISOString(),last_backup_at:q.has('verified')?new Date(+today-Number(q.get('age')||0)*86400000).toISOString():null,
   internal_attempts:q.has('journal')?5:0,internal_locks:Number(q.get('locks')||0),access_changes:0,
-  security_server_history:q.has('journal'),security_failures_15m:5,
+  security_server_history:q.has('journal'),security_failures_15m:q.has('routine')?1:5,
+  last_failed_at:q.has('journal')?new Date(+today-Number(q.get('minute')||1)*60000).toISOString():null,
   security_events:[{kind:'login_success',at:today.toISOString(),actor:'fixture'}],
   business_changes:[{action:'update',area:'daily_expenses',at:today.toISOString(),actor:'fixture'}]
 }};
 const R=React.createElement,admin=!q.has('staff');
 const App=()=>{const [backup,showBackup]=React.useState(false);return R('div',{className:'rms-pro-shell'},R(Header,{
-  isAdmin:admin,loginIdentifier:'fixture@example.test',lang:q.get('lang')||'ru',loadSystemStatus:admin?load:undefined,toastEvent:'fixture',
+  isAdmin:admin,accountId:q.get('account')||'admin-fixture',loginIdentifier:'fixture@example.test',lang:q.get('lang')||'ru',loadSystemStatus:admin?load:undefined,toastEvent:'fixture',
   onBackup:()=>showBackup(true)
 }),backup&&R(RmsBackupOverview,{load,lang:'ru'}))};
 ReactDOM.createRoot(document.getElementById('root')).render(R(App));</script>`;
@@ -43,7 +44,7 @@ try {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const url=`http://127.0.0.1:${server.httpServer.address().port}/notice-fixture`;
-  for(const [width,query,label] of [[1240,'','Бэкап не подтверждён'],[390,'?days=4','Нет бэкапа более 3 дней'],[390,'?days=8&locks=2','Нет бэкапа более 7 дней'],[390,'?verified','Бэкап подтверждён']]){
+  for(const [width,query,label] of [[1240,'','За 1 день наблюдения полная резервная копия не подтверждена.'],[390,'?days=4','За 4 дня наблюдения полная резервная копия не подтверждена.'],[390,'?days=8&locks=2','За 8 дней наблюдения полная резервная копия не подтверждена.'],[390,'?verified','Резервная копия создана за последние сутки.'],[390,'?verified&age=11','Резервная копия не создавалась 11 дней.']]){
     await page.setViewportSize({width,height:800});
     await page.goto(url+query);
     await page.getByRole('button',{name:'Уведомления'}).click();
@@ -55,31 +56,50 @@ try {
       return [row.backgroundColor,row.borderInlineStartWidth,row.borderBottomWidth,body.borderTopWidth];
     }),['rgba(0, 0, 0, 0)','0px','0px','0px']);
     if(query.includes('locks'))assert.equal(await page.locator('summary').filter({hasText:'Есть блокировки входа'}).count(),1);
-    assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),true);
-    const system = page.locator('.rms-ha-system');
-    assert.equal(await system.locator('details:not([open])').count(),0);
-    await disclosure.focus();await disclosure.press('Enter');
     assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),false);
+    const system = page.locator('.rms-ha-system');
+    assert.equal(await system.locator('.rms-ha-notice[open]').count(),1);
+    await disclosure.focus();await disclosure.press('Enter');
+    assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),true);
     assert.ok(await system.locator('details[open]').count()>0);
     assert.equal(await page.getByText('Операции в этой сессии').count(),0);
-    await disclosure.focus();await disclosure.press('Enter');
     await page.getByRole('button',{name:'Открыть настройки'}).click();
     await page.getByRole('heading',{name:'Автоматический бэкап'}).waitFor();
     await page.getByText(query.includes('verified')?'Последняя подтверждённая копия:':'Пока нет подтверждённой полной резервной копии.',{exact:!query.includes('verified')}).waitFor();
   }
   await page.goto(url+'?local-failures&fail');
   await page.getByRole('button',{name:'Уведомления'}).click();
-  const failed=page.locator('details[open] > summary').filter({hasText:'Неудачные входы в этом браузере'});
+  const failed=page.locator('.rms-ha-notice > summary').filter({hasText:'Безопасность'});
   await failed.waitFor();
-  assert.equal(await failed.locator('span').textContent(),'2');
-  await page.getByText(/За последние 24 часа/).waitFor();
+  assert.equal(await failed.locator('span').textContent(),'Неудачные входы: 2');
+  await failed.click();
+  await page.getByText(/В этом браузере за последние 24 часа/).waitFor();
   await page.goto(url+'?journal');
   await page.getByRole('button',{name:'Уведомления'}).click();
-  await page.getByText('Серия неудачных входов',{exact:true}).waitFor();
+  const alert=page.locator('.rms-ha-notice > summary').filter({hasText:'Серия неудачных входов'});
+  await alert.waitFor();
+  assert.equal(await page.locator('.rms-ha-system-list > li').first().locator('summary').first().locator('b').textContent(),'Безопасность');
+  assert.equal(await alert.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(163, 32, 51)');
+  assert.equal(await page.getByText('Журнал безопасности',{exact:true}).isVisible(),false);
+  assert.equal(await page.getByText('Журнал изменений',{exact:true}).isVisible(),false);
+  await alert.click();
+  await page.waitForFunction(()=>!document.querySelector('[data-security-unread]'));
+  assert.equal(await alert.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.locator('summary').filter({hasText:'Журнал безопасности'}).click();
   await page.getByText(/Вход выполнен/).waitFor();
   await page.locator('summary').filter({hasText:'Журнал изменений'}).click();
   await page.getByText(/Изменение: Расходы/).waitFor();
+  await page.reload();
+  await page.getByRole('button',{name:'Уведомления'}).click();
+  await alert.waitFor();
+  assert.equal(await page.locator('[data-security-unread]').count(),0);
+  await page.goto(url+'?journal&routine&minute=0');
+  await page.getByRole('button',{name:'Уведомления'}).click();
+  await page.locator('[data-security-unread]').waitFor();
+  assert.match(await page.locator('.rms-ha-system-list > li').first().textContent(),/резервная копия/);
+  await page.goto(url+'?journal&account=other');
+  await page.getByRole('button',{name:'Уведомления'}).click();
+  await page.locator('[data-security-unread]').waitFor();
   await page.goto(url+'?staff');
   await page.getByRole('button',{name:'Уведомления'}).click();
   assert.equal(await page.getByText('Бэкап не подтверждён').count(),0);
@@ -103,7 +123,7 @@ try {
   assert.equal(await page.getByRole('button',{name:'Уведомления'}).evaluate(el=>el===document.activeElement),true);
   await page.goto(url+'?lang=az&fail');
   await page.getByRole('button',{name:'Bildirişlər'}).click();
-  await page.locator('details[open] > summary').filter({hasText:'Sistem vəziyyəti əlçatan deyil'}).waitFor();
+  await page.locator('details > summary').filter({hasText:'Sistem vəziyyəti əlçatan deyil'}).click();
   await page.getByRole('button',{name:'Yenidən yoxla'}).click();
   assert.deepEqual(errors,[]);
   console.log('Compact RMS notices: RU/AZ, keyboard, 390/1240 px, 3/7 days, admin overview, system expanded by default, session compact, full expanded text passed');

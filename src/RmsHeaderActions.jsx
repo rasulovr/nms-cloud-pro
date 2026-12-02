@@ -17,8 +17,8 @@ const formatTime=(value,lang)=>{
   return Number.isFinite(time)?new Intl.DateTimeFormat(lang==='az'?'az-AZ':'ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'}).format(time):null;
 };
 const noticeCopy = {
-  ru:{backupUnknown:'Бэкап не подтверждён',backupOk:'Бэкап подтверждён',backupWarning:'Нет бэкапа более 3 дней',backupCritical:'Нет бэкапа более 7 дней',loginOk:'Счётчик RMS: 0 неудачных входов',loginWarning:'Неудачные входы',loginCritical:'Есть блокировки входа',access:'Изменения прав',unavailable:'Статус системы недоступен'},
-  az:{backupUnknown:'Ehtiyat nüsxə təsdiqlənməyib',backupOk:'Ehtiyat nüsxə təsdiqlənib',backupWarning:'3 gündən çoxdur nüsxə yoxdur',backupCritical:'7 gündən çoxdur nüsxə yoxdur',loginOk:'RMS sayğacı: 0 uğursuz giriş',loginWarning:'Uğursuz girişlər',loginCritical:'Giriş bloklanıb',access:'İcazə dəyişiklikləri',unavailable:'Sistem vəziyyəti əlçatan deyil'}
+  ru:{loginWarning:'Неудачные входы',loginCritical:'Есть блокировки входа',unavailable:'Статус системы недоступен'},
+  az:{loginWarning:'Uğursuz girişlər',loginCritical:'Giriş bloklanıb',unavailable:'Sistem vəziyyəti əlçatan deyil'}
 }
 
 export function RmsBackupOverview({load,lang}) {
@@ -43,44 +43,66 @@ export function RmsBackupOverview({load,lang}) {
     <p className="hint">{ru?'Полная копия включает базу данных и файлы из хранилища. Ручной экспорт JSON в этот статус не засчитывается.':'Tam nüsxəyə verilənlər bazası və saxlancdakı fayllar daxildir. Əl ilə JSON ixracı bu statusa daxil deyil.'}</p>
   </div>;
 }
-function Notice({label,summary,severity='info',defaultOpen=false,children}) {
+function Notice({label,summary,severity='info',defaultOpen=false,unread=false,onRead,children}) {
   const [expanded,setExpanded]=useState(defaultOpen);
-  return <li data-severity={severity}>
-    <details className="rms-ha-notice" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
+  return <li data-severity={severity} data-security-unread={unread||undefined}>
+    <details className="rms-ha-notice" open={expanded} onToggle={event=>{
+      const open=event.currentTarget.open;
+      setExpanded(open);
+      if(open)onRead?.();
+    }}>
       <summary><b title={label}>{label}</b>{summary&&<span>{summary}</span>}<Chevron/></summary>
       <div className="rms-ha-notice-body">{children}</div>
     </details>
   </li>;
 }
-function SystemNotices({state,lang,onRetry,onBackup,releaseChanged,browserFailures}) {
+function backupNoticeLabel(health,locale) {
+  if(health.days===null)return locale==='ru'?'Дата последней резервной копии неизвестна.':'Son ehtiyat nüsxənin tarixi məlum deyil.';
+  if(locale==='az')return health.known
+    ? (health.days===0?'Ehtiyat nüsxə son 24 saatda yaradılıb.':`Ehtiyat nüsxə ${health.days} gündür yaradılmayıb.`)
+    : `${health.days} günlük müşahidədə tam ehtiyat nüsxə təsdiqlənməyib.`;
+  const plural=new Intl.PluralRules('ru').select(health.days);
+  const duration=`${health.days} ${{one:'день',few:'дня',many:'дней'}[plural]||'дней'}`;
+  return health.known
+    ? (health.days===0?'Резервная копия создана за последние сутки.':`Резервная копия не создавалась ${duration}.`)
+    : (health.days===0?'Полная резервная копия ещё не подтверждена.':`За ${duration} наблюдения полная резервная копия не подтверждена.`);
+}
+function securityStatus(data,browserFailures) {
+  const serverJournal=data?.security_server_history===true;
+  const fallback=!serverJournal&&browserFailures;
+  const failed=serverJournal?Number(data?.internal_attempts)||0:Math.max(Number(data?.internal_attempts)||0,Number(fallback?.count)||0);
+  const locked=Number(data?.internal_locks)||0, burst=serverJournal&&Number(data?.security_failures_15m)>=5;
+  const lastFailure=data?.last_failed_at;
+  const lastLock=data?.security_events?.find(event=>event.kind==='login_lock')?.at;
+  const marker=failed||locked?JSON.stringify([lastFailure||(fallback?.last??failed),lastLock||(locked||null)]):'';
+  return {serverJournal,failed,locked,burst,fallback,marker,threat:!!(locked||burst)};
+}
+function SystemNotices({state,lang,onRetry,onBackup,releaseChanged,security:status=securityStatus(state.data,null),securityUnread,onReadSecurity}) {
   const locale=lang==='az'?'az':'ru', u=systemCopy[locale], short=noticeCopy[locale], data=state.data;
   const health=data?backupHealth(data.last_backup_at,data.monitoring_since,Date.parse(data.checked_at)):null;
-  const backupLabel=health?({success:short.backupOk,info:short.backupUnknown,warning:short.backupWarning,critical:short.backupCritical})[health.severity]:null;
-  const failed=Number(data?.internal_attempts)||0, locked=Number(data?.internal_locks)||0;
-  const serverJournal=data?.security_server_history===true, burst=serverJournal&&Number(data?.security_failures_15m)>=5;
-  const security=locale==='ru'?'Безопасность':'Təhlükəsizlik';
+  const {serverJournal,failed,locked,burst,fallback,threat}=status;
+  const securityTitle=locale==='ru'?'Безопасность':'Təhlükəsizlik';
+  const backup=health&&<Notice key="backup" label={backupNoticeLabel(health,locale)} severity={health.severity}>
+    <p>{health.known
+      ? u.backupHealthy+' '+formatTime(health.date,lang)
+      : u.backupUnknown+(data.monitoring_since
+        ? ' '+(locale==='ru'?'Начало наблюдения:':'Müşahidənin başlanğıcı:')+' '+formatTime(data.monitoring_since,lang)+'.'
+        : '')}</p>
+    {health.severity!=='success'&&<p>{u.backupTip}</p>}
+    {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}
+  </Notice>;
   const auditArea=locale==='ru'
     ? {daily_revenue:'Выручка',daily_revenue_entries:'Выручка',daily_expenses:'Расходы',salary_periods:'Зарплата',salary_payments:'Выплаты',supplier_purchases:'Закупки',supplier_payments:'Оплаты поставщикам',suppliers:'Поставщики',employees:'Сотрудники',branches:'Филиалы',menu_items:'Позиции меню'}
     : {daily_revenue:'Gəlir',daily_revenue_entries:'Gəlir',daily_expenses:'Xərclər',salary_periods:'Maaş',salary_payments:'Ödənişlər',supplier_purchases:'Alışlar',supplier_payments:'Təchizatçı ödənişləri',suppliers:'Təchizatçılar',employees:'İşçilər',branches:'Filiallar',menu_items:'Menyu'};
   const auditVerb=locale==='ru'?{create:'Создание',update:'Изменение',delete:'Удаление'}:{create:'Yaradıldı',update:'Dəyişdirildi',delete:'Silindi'};
-  return <section className="rms-ha-system" aria-label={u.title}>
-    <ul className="rms-ha-system-list">
-      {!data&&state.error&&<Notice defaultOpen label={short.unavailable} severity="warning">
-        <p>{u.unavailable}</p><button type="button" className="rms-ha-link" onClick={onRetry}>{u.retry}</button>
-      </Notice>}
-      {data&&<>
-        <Notice defaultOpen label={backupLabel} severity={health.severity}>
-          <p>{health.severity==='success'?u.backupHealthy:health.severity==='info'?u.backupUnknown:`${u.backupOld} ${health.severity==='critical'?7:3} ${u.backupDays}`}
-          {health.date&&' '+formatTime(health.date,lang)}</p>
-          {health.severity!=='success'&&<p>{u.backupTip}</p>}
-          {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}
-        </Notice>
-        <Notice defaultOpen label={security}
-          summary={locked?short.loginCritical:burst?(locale==='ru'?'Серия неудачных входов':'Ardıcıl uğursuz girişlər'):failed?`${short.loginWarning}: ${failed}`:null}
-          severity={locked?'critical':failed?'warning':'info'}>
-          <p>{serverJournal?(locale==='ru'?'Неудачные входы за 24 часа (сервер):':'24 saatda uğursuz girişlər (server):'):u.attempts} {failed}. {u.locks} {locked}.</p>
-          {serverJournal&&burst&&<p>{locale==='ru'?'Несколько ошибок за короткое время. Это повод проверить доступы, но не доказательство атаки.':'Qısa müddətdə bir neçə uğursuz cəhd. Girişləri yoxlayın.'}</p>}
-          {!!(failed||locked)&&<p>{u.loginTip} {formatTime(data.last_failed_at,lang)}</p>}
+  const security=data||fallback?<Notice key="security" label={securityTitle}
+    summary={locked?short.loginCritical:burst?(locale==='ru'?'Серия неудачных входов':'Ardıcıl uğursuz girişlər'):failed?`${short.loginWarning}: ${failed}`:null}
+    unread={securityUnread} onRead={onReadSecurity}>
+          {data&&<p>{serverJournal?(locale==='ru'?'Неудачные входы за 24 часа:':'24 saatda uğursuz girişlər:'):u.attempts} {failed}. {u.locks} {locked}.</p>}
+          {fallback&&<p>{locale==='ru'?'В этом браузере за последние 24 часа:':'Bu brauzerdə son 24 saatda:'} {fallback.count}{fallback.capped?'+':''}. {formatTime(fallback.last,lang)}</p>}
+          {burst&&<p>{locale==='ru'?'Несколько ошибок за короткое время. Это повод проверить доступы, но не доказательство атаки.':'Qısa müddətdə bir neçə uğursuz cəhd. Girişləri yoxlayın.'}</p>}
+          {!!(failed||locked)&&<p>{u.loginTip} {formatTime(data?.last_failed_at,lang)}</p>}
+          {!!data?.access_changes&&<p>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</p>}
           {serverJournal&&<details className="rms-ha-security-journal"><summary>{locale==='ru'?'Журнал безопасности':'Təhlükəsizlik jurnalı'}</summary>
             {!!data.security_events?.length
               ? <ol>{data.security_events.map((event,i)=><li key={i}>
@@ -99,15 +121,15 @@ function SystemNotices({state,lang,onRetry,onBackup,releaseChanged,browserFailur
               </li>)}</ol>
               : <p>{locale==='ru'?'Нет записанных изменений.':'Qeydə alınmış dəyişiklik yoxdur.'}</p>}
           </details>}
-        </Notice>
-        {!!data.access_changes&&<Notice defaultOpen label={short.access} summary={String(data.access_changes)}>
-          <p>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</p>
-        </Notice>}
-      </>}
-      {browserFailures&&<Notice defaultOpen label={locale==='ru'?'Неудачные входы в этом браузере':'Bu brauzerdə uğursuz girişlər'}
-        summary={String(browserFailures.count)+(browserFailures.capped?'+':'')} severity="warning">
-        <p>{locale==='ru'?'За последние 24 часа, для текущего аккаунта. Последняя попытка:':'Son 24 saatda, cari hesab üzrə. Son cəhd:'} {formatTime(browserFailures.last,lang)}</p>
+  </Notice>:null;
+  return <section className="rms-ha-system" aria-label={u.title}>
+    <ul className="rms-ha-system-list">
+      {threat&&security}
+      {!data&&state.error&&<Notice label={short.unavailable} severity="warning">
+        <p>{u.unavailable}</p><button type="button" className="rms-ha-link" onClick={onRetry}>{u.retry}</button>
       </Notice>}
+      {backup}
+      {!threat&&security}
       {release&&<Notice defaultOpen label={releaseChanged?u.updated:u.release}><p>{u.release}: <b>{release}</b></p></Notice>}
     </ul>
     {!data&&!state.error&&<p role="status">{u.loading}</p>}
@@ -167,7 +189,18 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
       else if(seen!==release){setVersionUnread(true);setVersionShown(true)}
     } catch {}
   },[releaseKey]);
-  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(!!(system.data?.internal_attempts||system.data?.internal_locks||browserFailures))+Number(versionUnread&&!!loadSystemStatus);
+  const security=securityStatus(system.data,browserFailures);
+  const securityKey=accountId?'rms-security-seen-v1:'+accountId:'';
+  const [securitySeen,setSecuritySeen]=useState(()=>{
+    try{return securityKey?localStorage.getItem(securityKey)||'':''}catch{return ''}
+  });
+  const securityUnread=!!(security.marker&&security.marker!==securitySeen);
+  const markSecurityRead=()=>{
+    if(!security.marker)return;
+    setSecuritySeen(security.marker);
+    if(securityKey){try{localStorage.setItem(securityKey,security.marker)}catch{}}
+  };
+  const activeSignals=Number(health?.severity==='warning'||health?.severity==='critical')+Number(securityUnread)+Number(versionUnread&&!!loadSystemStatus);
   const displayName=isAdmin?'Admin':name||ui.user;
   const markRead=()=>setReadThrough(sequence.current);
   const unread=items.filter(item=>item.id>readThrough).length;
@@ -209,12 +242,12 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
       <button key={key} id={id+'-'+key} ref={element=>{buttons.current[key]=element;}} type="button" className="rms-ha-trigger"
         title={label} aria-label={key==='profile'?ui.profile+': '+label:label} aria-controls={active===key?id+'-panel':undefined} aria-expanded={active===key} onClick={()=>toggle(key)}>
         <span className="rms-ha-icon" aria-hidden="true">{icon}</span><span className="rms-ha-label">{label}{key==='profile'&&<Chevron/>}</span>
-        {key==='events'&&active!=='events'&&(activeSignals+unread)>0&&<span className="rms-ha-unread" data-critical={health?.severity==='critical'} aria-hidden="true">{Math.min(activeSignals+unread,20)}</span>}
+        {key==='events'&&active!=='events'&&(activeSignals+unread)>0&&<span className="rms-ha-unread" data-critical={health?.severity==='critical'||securityUnread} aria-hidden="true">{Math.min(activeSignals+unread,20)}</span>}
       </button>
     )}
     {active&&<section id={id+'-panel'} aria-labelledby={id+'-'+active} tabIndex={-1} ref={panel} className="rms-ha-panel">
       <div className="rms-ha-head"><strong>{ui[active]}</strong><button type="button" onClick={close} aria-label={ui.close}>×</button></div>
-      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} browserFailures={browserFailures} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}{items.length?<><p>{ui.session}</p><ol className="rms-ha-system-list rms-ha-history">{items.map(item=><Notice key={item.id} label={item.message} severity={item.type==='error'?'critical':item.type}><p><strong>{ui[item.type]}:</strong> {item.message}</p></Notice>)}</ol>
+      {active==='events'&&<>{loadSystemStatus&&<SystemNotices state={system} lang={lang} releaseChanged={versionShown} security={security} securityUnread={securityUnread} onReadSecurity={markSecurityRead} onRetry={()=>setRecheck(n=>n+1)} onBackup={onBackup?()=>{close();onBackup()}:null}/>}{items.length?<><p>{ui.session}</p><ol className="rms-ha-system-list rms-ha-history">{items.map(item=><Notice key={item.id} label={item.message} severity={item.type==='error'?'critical':item.type}><p><strong>{ui[item.type]}:</strong> {item.message}</p></Notice>)}</ol>
         <button type="button" className="rms-ha-link" onClick={()=>{setItems([]);markRead();panel.current?.focus();}}>{ui.clear}</button></>:!loadSystemStatus&&<p>{ui.empty}</p>}</>}
       {active==='help'&&<><p>{ui.helpText}</p>{links.length>0&&<nav aria-label={ui.links}>{links.map(link=><button className="rms-ha-link" key={link.id} type="button" onClick={()=>go(link.id)}>{link.label}</button>)}</nav>}</>}
       {active==='profile'&&<><p>{name||displayName} · {ui.role}: {isAdmin?ui.admin:ui.user}</p>

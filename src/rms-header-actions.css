@@ -35,3 +35,5 @@
 .rms-ha-notice[open]>summary svg{transform:rotate(180deg)}
 .rms-ha-notice-body{padding:0 17px 7px 3px}
 .rms-ha-notice-body p{margin:3px 0 6px;font-size:12px}
+
+.rms-ha-system-list li[data-security-unread=true]>details>summary{background:#a32033;color:#fff;border-radius:8px;padding-inline:8px}
