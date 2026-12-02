@@ -42,9 +42,10 @@ export function RmsBackupOverview({load,lang}) {
     <p className="hint">{ru?'Полная копия включает базу данных и файлы из хранилища. Ручной экспорт JSON в этот статус не засчитывается.':'Tam nüsxəyə verilənlər bazası və saxlancdakı fayllar daxildir. Əl ilə JSON ixracı bu statusa daxil deyil.'}</p>
   </div>;
 }
-function Notice({label,summary,severity='info',children}) {
+function Notice({label,summary,severity='info',defaultOpen=false,children}) {
+  const [expanded,setExpanded]=useState(defaultOpen);
   return <li data-severity={severity}>
-    <details className="rms-ha-notice">
+    <details className="rms-ha-notice" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
       <summary><b title={label}>{label}</b>{summary&&<span>{summary}</span>}<Chevron/></summary>
       <div className="rms-ha-notice-body">{children}</div>
     </details>
@@ -57,26 +58,26 @@ function SystemNotices({state,lang,onRetry,onBackup,releaseChanged}) {
   const failed=Number(data?.internal_attempts)||0, locked=Number(data?.internal_locks)||0;
   return <section className="rms-ha-system" aria-label={u.title}>
     <ul className="rms-ha-system-list">
-      {!data&&state.error&&<Notice label={short.unavailable} severity="warning">
+      {!data&&state.error&&<Notice defaultOpen label={short.unavailable} severity="warning">
         <p>{u.unavailable}</p><button type="button" className="rms-ha-link" onClick={onRetry}>{u.retry}</button>
       </Notice>}
       {data&&<>
-        <Notice label={backupLabel} severity={health.severity}>
+        <Notice defaultOpen label={backupLabel} severity={health.severity}>
           <p>{health.severity==='success'?u.backupHealthy:health.severity==='info'?u.backupUnknown:`${u.backupOld} ${health.severity==='critical'?7:3} ${u.backupDays}`}
           {health.date&&' '+formatTime(health.date,lang)}</p>
           {health.severity!=='success'&&<p>{u.backupTip}</p>}
           {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}
         </Notice>
-        <Notice label={locked?short.loginCritical:failed?short.loginWarning:short.loginOk}
+        <Notice defaultOpen label={locked?short.loginCritical:failed?short.loginWarning:short.loginOk}
           summary={locked||failed?String(locked||failed):null} severity={locked?'critical':failed?'warning':'info'}>
           <p>{u.attempts} {failed}. {u.locks} {locked}.</p>
           {!!(failed||locked)&&<p>{u.loginTip} {formatTime(data.last_failed_at,lang)}</p>}
         </Notice>
-        {!!data.access_changes&&<Notice label={short.access} summary={String(data.access_changes)}>
+        {!!data.access_changes&&<Notice defaultOpen label={short.access} summary={String(data.access_changes)}>
           <p>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</p>
         </Notice>}
       </>}
-      {release&&<Notice label={releaseChanged?u.updated:u.release}><p>{u.release}: <b>{release}</b></p></Notice>}
+      {release&&<Notice defaultOpen label={releaseChanged?u.updated:u.release}><p>{u.release}: <b>{release}</b></p></Notice>}
     </ul>
     {!data&&!state.error&&<p role="status">{u.loading}</p>}
   </section>;

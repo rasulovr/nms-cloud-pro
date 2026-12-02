@@ -45,7 +45,12 @@ try {
       return [row.backgroundColor,row.borderInlineStartWidth,row.borderBottomWidth,body.borderTopWidth];
     }),['rgba(0, 0, 0, 0)','0px','0px','0px']);
     if(query.includes('locks'))assert.equal(await page.locator('summary').filter({hasText:'Есть блокировки входа'}).count(),1);
+    assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),true);
+    const system = page.locator('.rms-ha-system');
+    assert.equal(await system.locator('details:not([open])').count(),0);
+    await disclosure.focus();await disclosure.press('Enter');
     assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),false);
+    assert.ok(await system.locator('details[open]').count()>0);
     assert.equal(await page.getByText('Операции в этой сессии').count(),0);
     await disclosure.focus();await disclosure.press('Enter');
     await page.getByRole('button',{name:'Открыть настройки'}).click();
@@ -74,8 +79,8 @@ try {
   assert.equal(await page.getByRole('button',{name:'Уведомления'}).evaluate(el=>el===document.activeElement),true);
   await page.goto(url+'?lang=az&fail');
   await page.getByRole('button',{name:'Bildirişlər'}).click();
-  await page.locator('summary').filter({hasText:'Sistem vəziyyəti əlçatan deyil'}).click();
+  await page.locator('details[open] > summary').filter({hasText:'Sistem vəziyyəti əlçatan deyil'}).waitFor();
   await page.getByRole('button',{name:'Yenidən yoxla'}).click();
   assert.deepEqual(errors,[]);
-  console.log('Compact RMS notices: RU/AZ, keyboard, 390/1240 px, 3/7 days, admin overview, full expanded text passed');
+  console.log('Compact RMS notices: RU/AZ, keyboard, 390/1240 px, 3/7 days, admin overview, system expanded by default, session compact, full expanded text passed');
 } finally {await browser?.close();await server.close()}
