@@ -1,3 +1,4 @@
+import {navigationKey,readNavigation,writeNavigation} from './rmsNavigationMemory.mjs';
 import {qrFeedbackBranches} from './qrExtraInfo.mjs';
 import {QRExtraInfoEditor,QRExtraRatingsEditor} from './QRExtraSettings';
 import RmsLoading from './RmsLoading.jsx';
@@ -72,8 +73,10 @@ function Localized({label,value,onChange,large=false,limit=160}){
   const Tag=large?'textarea':'input';
   return <div className="qb-languages"><b>{label}</b>{locales.map(lang=><label key={lang}>{lang.toUpperCase()}<Tag aria-label={label+' '+lang.toUpperCase()} maxLength={limit} value={value?.[lang]||''} onChange={e=>onChange({...value,[lang]:e.target.value})}/></label>)}</div>;
 }
-export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true, extraMenu, selectableBranches=qrBuilderBranches}){
-  const [branch,setBranch]=useState(()=>!extraMenu&&canEdit&&selectableBranches.includes(initialBranch)?initialBranch:(printConfig?.selectedBranch?.code||initialBranch));
+export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, canEdit=true, extraMenu, selectableBranches=qrBuilderBranches, navigationScope=''}){
+  const branchKey=navigationScope&&navigationKey(navigationScope,'qr-builder-branch',initialBranch);
+  const [branch,setBranch]=useState(()=>!extraMenu&&selectableBranches.includes(initialBranch)?readNavigation(branchKey,selectableBranches,initialBranch):(printConfig?.selectedBranch?.code||initialBranch));
+  useEffect(()=>{if(canEdit&&!extraMenu)writeNavigation(branchKey,branch,initialBranch);},[branchKey,branch,initialBranch,canEdit,extraMenu]);
   const printBranch=canEdit&&!extraMenu
     ? {id:branch,code:branch,name:printConfig?.branchName?.(branch)||branch}
     : printConfig?.selectedBranch;
@@ -94,7 +97,7 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
         <a className="qb-guest-link" href={printConfig?.getUrl?.(branch)||('/qr-menu?branch='+encodeURIComponent(branch))} target="_blank" rel="noopener noreferrer">Меню для гостя <ExternalLink size={15} aria-hidden="true"/></a>
       </div>
     </header>
-    {canEdit ? <BranchBuilder key={branch} branch={branch} extraMenu={extraMenu} branchName={printBranch?.name} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
+    {canEdit ? <BranchBuilder key={branch} navigationScope={navigationScope} branch={branch} extraMenu={extraMenu} branchName={printBranch?.name} printPanel={printPanel} printLabel={QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}/> :
       <div className="qb-workspace">
         <nav className="qb-studio-nav" aria-label="Конструктор">
           <button type="button" className="qb-nav-button" aria-pressed="true"><ScanLine size={17} aria-hidden="true"/><span>{QR_CODE_LABEL[printConfig?.lang]||QR_CODE_LABEL.ru}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/></button>
@@ -103,15 +106,18 @@ export default function QRMenuBuilderAdmin({initialBranch='BC5', printConfig, ca
       </div>}
   </section>;
 }
-function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
+function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel,navigationScope}){
   const [doc,setDoc]=useState(emptyQrBuilder),[rev,setRev]=useState(0),[liveRev,setLiveRev]=useState(0);
   const [base,setBase]=useState([]),[oldTags,setOldTags]=useState({});
   const [status,setStatus]=useState(''),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false);
   const [loadingMenu,setLoadingMenu]=useState(true),[loadAttempt,setLoadAttempt]=useState(0);
-  const [scheduleCategory,setScheduleCategory]=useState('');
   const hasFeedback=Boolean(extraMenu)||qrFeedbackBranches.includes(branch);
+  const subKey=navigationScope&&navigationKey(navigationScope,'qr-builder',branch);
+  const readSub=(key,allowed)=>readNavigation(subKey&&subKey+':'+key,allowed);
+  const visibleWorkspace=workspaceSections.filter(x=>(!x.extra||hasFeedback)&&(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel));
+  const [scheduleCategory,setScheduleCategory]=useState(()=>readSub('schedule'));
   const [venueFallback,setVenueFallback]=useState(null);
-  const [tab,setTab]=useState('preview'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
+  const [tab,setTab]=useState(()=>readSub('tab',visibleWorkspace.map(x=>x.id))||'preview'),[search,setSearch]=useState(''),[limit,setLimit]=useState(35);
   const [categoryId,setCategoryId]=useState(''),[catNames,setCatNames]=useState({});
   const [editId,setEditId]=useState(''),[edit,setEdit]=useState(blank);
   const editorForm=useRef(null);
@@ -123,7 +129,7 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
     element.focus({preventScroll:true});
   },[tab,editId]);
   const [photoBusy,setPhotoBusy]=useState(false);
-  const [categoryView,setCategoryView]=useState(''),[reorder,setReorder]=useState(null);
+  const [categoryView,setCategoryView]=useState(()=>readSub('category')),[reorder,setReorder]=useState(null);
   const [categoryOrder,setCategoryOrder]=useState(null);
   const [categoryForm,setCategoryForm]=useState(false);
   const [deleteIntent,setDeleteIntent]=useState(null);
@@ -175,7 +181,14 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
   },[byId,doc.items,branch]);
   const scheduleNewItems=products.filter(p=>!p.hidden&&p.category&&(Object.hasOwn(doc.display_schedule.new_items,p.id)||qrIsScheduledNovelty({...p.actual, id:p.id, category:p.category, categoryNames:{...p.actual?.categoryNames,ru:cats.get(p.category)},menuBuilderNew:p.draft?.kind==='new',menuBuilderTags:p.draft?.tags},oldTags,isNewProduct))).map(p=>[p.id,p.name]);
   const scheduleOffers=[['opening','Заставка при открытии QR'],...(branch==='BC1'?[['williams-pineapple','Williams + Ананас'],['croissant-cappuccino','Круассан + капучино']]:[])];
-  const [filter,setFilter]=useState('');
+  const [filter,setFilter]=useState(()=>readSub('filter'));
+  useEffect(()=>{
+    if(!subKey)return;
+    writeNavigation(subKey+':tab',tab,'preview');
+    writeNavigation(subKey+':category',categoryView);
+    writeNavigation(subKey+':schedule',scheduleCategory);
+    writeNavigation(subKey+':filter',filter);
+  },[subKey,tab,categoryView,scheduleCategory,filter]);
   const matching=qrBuilderApplyOrder(products,doc).filter(p=>(!filter||p.category===filter)&&(!search||[p.name,cats.get(p.category)].some(x=>String(x||'').toLocaleLowerCase('ru').includes(search.trim().toLocaleLowerCase('ru')))));
   const categoryIds=qrCategoryBaseOrder([...cats.keys()],categoryOrder??doc.display_schedule.category_order);
   const activeCategory=cats.has(categoryView)?categoryView:'';
@@ -317,7 +330,7 @@ function BranchBuilder({branch,extraMenu,branchName,printPanel,printLabel}){
     </div>
     <div className="qb-workspace">
       <nav className="qb-studio-nav" aria-label="Конструктор">
-        {workspaceSections.filter(x=>(!x.extra||hasFeedback)&&(x.id!=='winter'||extraMenu||branch==='BC5')&&(x.id!=='qr-code'||printPanel)).map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
+        {visibleWorkspace.map(({id,label,icon:Icon})=><button key={id} type="button" className="qb-nav-button" aria-pressed={tab===id}
           disabled={busy||hasUnstoredOrder&&id!=='categories'} onClick={()=>{setDeleteIntent(null);if(id==='schedule')setScheduleCategory('');if(id==='categories'&&!hasUnstoredOrder)chooseCategory('');setTab(id);}}>
           <Icon size={17} aria-hidden="true"/><span>{id==='qr-code'?printLabel:label}</span><ChevronRight size={13} className="qb-nav-chevron" aria-hidden="true"/>
         </button>)}

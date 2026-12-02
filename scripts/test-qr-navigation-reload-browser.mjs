@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+import {projectBC5} from '../src/bc5MenuProjection.mjs';
+import {readFileSync} from 'node:fs';
+import {emptyQrBuilder} from '../src/qrMenuBuilder.mjs';
+process.env.VITE_SUPABASE_URL='https://qr-order-fixture.supabase.co';
+process.env.VITE_SUPABASE_ANON_KEY='anonymous-test-key';
+const html=(guest)=>`<meta charset="utf-8"><meta name="viewport" content="width=device-width"><div id="root"></div><script type="module">
+  import React from '/node_modules/.vite/deps/react.js';
+  import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
+  import View from '/src/${guest?'QRMenu':'RMSQRMenuAdmin'}.jsx';
+  ${guest?'':"import {QRStarterPreview} from '/src/QRMenuBuilderAdmin.jsx';"}
+  const params=new URLSearchParams(location.search), branch=params.get('fixtureBranch')||'BC5';
+  const extra=params.get('fixtureExtra');
+  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(params.has('starter')?QRStarterPreview:View,params.has('starter')?{name:'Стартовое меню',label:'Предпросмотр'}:{lang:'ru',navigationScope:'fixture-admin-ruslan'}));
+</script>`;
+const vite=await createServer({appType:'custom',server:{host:'127.0.0.1',port:0,hmr:false},optimizeDeps:{include:['react','react-dom/client']},plugins:[{name:'qr-fixture',configureServer(server){
+  server.middlewares.use(async(req,res,next)=>{const path=req.url.split('?')[0];if(!['/fixture-admin','/fixture-menu'].includes(path))return next();res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await server.transformIndexHtml(req.url,html(path==='/fixture-menu')));});
+}}]});
+const rows=projectBC5(JSON.parse(readFileSync(new URL('../src/bc5InPlaceCatalogue.json',import.meta.url))));
+let draft={revision:0,document:emptyQrBuilder()},live=null;
+const extraId='ab7a06c4-a585-498a-80aa-61e8214994bd';
+const extras=JSON.parse(readFileSync(new URL('../src/qrStarterPreview.json',import.meta.url)));
+const menuWrites=[];
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+try{
+ await vite.listen();
+ const url='http://127.0.0.1:'+vite.httpServer.address().port;
+ const context=await browser.newContext({locale:'ru-RU',viewport:{width:1220,height:920}});
+ await context.route('https://qr-order-fixture.supabase.co/**',async route=>{
+   const endpoint=new URL(route.request().url()).pathname.split('/').at(-1);
+   let json=[];
+   if(route.request().method()==='POST'&&!['rms_qr_builder_save','rms_extra_qr_read','qr_get_public_menu'].includes(endpoint))menuWrites.push(endpoint);
+   if(endpoint==='rms_security_is_protected_admin')json=true;
+   if(endpoint==='rms_extra_qr_list_v2')json=[{id:extraId,name:'Тестовое меню',purge_at:null}];
+   if(endpoint==='rms_extra_qr_read')json=[{document:extras,revision:1,live_revision:0}];
+   if(endpoint==='qr_get_public_menu')json=[{id:'bc2-test-bun',name:'Сэндвич BC2',category:'Завтраки',price:6,is_available:true}];
+   if(endpoint==='rms_qr_builder_save'){
+     const q=route.request().postDataJSON();
+     assert.equal(q.p_branch,'BC5');assert.equal(q.p_revision,draft.revision);
+     draft={revision:draft.revision+1,document:q.p_document};
+     if(q.p_publish)live=structuredClone(draft);
+     json=draft.revision;
+   }else if(endpoint==='rms_qr_builder_draft')json=draft.revision?[draft]:[];
+   else if(endpoint==='rms_qr_builder_live')json=live?[live]:[];
+   await route.fulfill({json,headers:{'access-control-allow-origin':'*'}});
+ });
+ await context.route('https://**/*',r=>r.request().url().startsWith('https://qr-order-fixture.supabase.co/')?r.fallback():r.abort());
+
+ const page=await context.newPage();
+ const issues=[];page.on('pageerror',e=>issues.push(e.message));
+ await page.goto(url+'/fixture-admin');
+ const card=page.locator('.qr-branch-card').filter({hasText:'BC5'});
+ await card.getByRole('button',{name:'Управлять'}).click();
+ const nav=page.getByRole('navigation',{name:'Конструктор'});
+ await nav.getByRole('button',{name:'Категории',exact:true}).click();
+ const categoryList=page.getByRole('region',{name:'Список категорий'});
+ await categoryList.locator('.qb-category-open').first().click();
+ const pane=page.getByRole('region',{name:'Позиции в категории'});
+ const title=await pane.locator('h4').textContent();
+ await page.reload();
+ await pane.locator('h4').waitFor();
+ assert.equal(await pane.locator('h4').textContent(),title);
+ assert.equal(await nav.getByRole('button',{name:'Категории',exact:true}).getAttribute('aria-pressed'),'true');
+ await page.locator('.qr-extra-card').filter({hasText:'Тестовое меню'}).getByRole('button',{name:'Управлять'}).click();
+ await nav.getByRole('button',{name:'Info',exact:true}).click();
+ await page.reload();
+ await nav.getByRole('button',{name:'Info',exact:true,pressed:true}).waitFor();
+ const guest=await context.newPage();
+ guest.on('pageerror',e=>issues.push(e.message));
+ await guest.goto(url+'/fixture-menu?branch=BC5&table=7');
+ const guestNav=guest.getByRole('navigation',{name:'Разделы QR Menu'});
+ await guest.locator('.categories button').first().click();
+ const currentCategory=await guest.locator('.categories button[aria-pressed=true]').textContent();
+ await guest.reload();
+ await guest.locator('.categories button[aria-pressed=true]').waitFor();
+ assert.equal(await guest.locator('.categories button[aria-pressed=true]').textContent(),currentCategory);
+ const info=guestNav.getByRole('button',{name:'Инфо',exact:true});
+ await info.click();
+ await guest.reload();
+ await guestNav.locator('button[aria-current=page]').waitFor();
+ assert.equal(await info.getAttribute('aria-current'),'page');
+ await guest.goto(url+'/fixture-menu?branch=BC5&table=8');
+ await guestNav.locator('button[aria-current=page]').waitFor();
+ assert.notEqual(await info.getAttribute('aria-current'),'page');
+ assert.deepEqual(menuWrites.filter(x=>!['rms_security_is_protected_admin','rms_extra_qr_list_v2'].includes(x)),[]);
+ assert.deepEqual(issues,[]);
+ console.log('PASS QR guest category and section, different table, branch and independent admin navigation after browser reload');
+}finally{await browser.close();await vite.close();}

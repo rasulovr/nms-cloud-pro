@@ -1,4 +1,5 @@
 import RmsLoading from './RmsLoading.jsx'
+import {navigationKey,readNavigation,writeNavigation} from './rmsNavigationMemory.mjs'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
@@ -32,6 +33,7 @@ const DEFAULT_QR_BRANCHES = ['BC1', 'BC2', 'BC3', 'BC4', 'BC5', 'Bistro']
 const QR_MENU_BRANCHES = ['BC1', 'BC2', 'BC4', 'BC5']
 const APPROVED_MENU_BRANCH = 'BC1'
 const MANAGED_QR_BRANCHES = QR_MENU_BRANCHES.filter(branchId=>branchId!==APPROVED_MENU_BRANCH)
+const QR_ADMIN_TABS = ['menu','tables','recommendations','ratings','bills','ads','calls','cart','status','info']
 const BRANCH_MENU_CONFIG_TABLE = '__QR_BRANCH_MENU_V1__'
 const EXTRA_MENU_TEXT = {
   ru:['Новое QR-меню','Переименовать','Название меню','Сохранить','Отмена','Не удалось загрузить дополнительные меню.','Не удалось сохранить меню.','Повторить'],
@@ -174,10 +176,14 @@ const QR_BACKGROUND_OPTIONS = [
   { value: 'graphite', label: 'Графит · вечерний' }
 ]
 
-export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang') || localStorage.getItem('nms_lang') || 'ru' }) {
+export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang') || localStorage.getItem('nms_lang') || 'ru', navigationScope = '' }) {
   const adminLanguage = normalizeAdminLanguage(lang)
   const ui = QR_ADMIN_TEXT[adminLanguage]
-  const [tab, setTab] = useState('menu')
+  const tabKey=navigationScope&&navigationScope+':qr-admin-tab'
+  const menuKey=navigationScope&&navigationScope+':qr-admin-menu'
+  const [initialMenu]=useState(()=>readNavigation(menuKey,null))
+  const [tab, setTab] = useState(()=>readNavigation(tabKey,QR_ADMIN_TABS,'menu'))
+  useEffect(()=>writeNavigation(tabKey,tab,'menu'),[tabKey,tab])
   const [canManageTags, setCanManageTags] = useState(false)
   useEffect(() => {
     let active = true
@@ -197,8 +203,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   const [archiveIntent,setArchiveIntent]=useState(null)
   const [archiveError,setArchiveError]=useState('')
   const [archiveClock,setArchiveClock]=useState(()=>Date.now())
-  const [extraSelected,setExtraSelected]=useState(null)
-  const [starterPreview,setStarterPreview]=useState(false)
+  const [extraSelected,setExtraSelected]=useState(()=>initialMenu.startsWith('extra:')?initialMenu.slice(6):null)
+  const [starterPreview,setStarterPreview]=useState(()=>initialMenu==='starter')
   const [extraForm,setExtraForm]=useState(null)
   const [extraBusy,setExtraBusy]=useState(false)
   const [extraError,setExtraError]=useState('')
@@ -206,7 +212,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
   useEffect(()=>{
     let active=true
     if(canManageTags)void loadExtras(()=>active)
-    else {setExtraRows([]);setExtraSelected(null);setExtraForm(null);setArchiveIntent(null);setArchiveError('')}
+    else {setExtraRows([]);setExtraForm(null);setArchiveIntent(null);setArchiveError('')}
     return()=>{active=false}
   },[canManageTags])
   useEffect(()=>{
@@ -218,7 +224,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
     try{
       const {data,error}=await supabase.rpc('rms_extra_qr_list_v2')
       if(error)throw error
-      if(isActive()){setExtraRows(data||[]);setExtraListError(false)}
+      if(isActive()){const rows=data||[];setExtraRows(rows);setExtraSelected(current=>current&&!rows.some(row=>row.id===current&&!row.purge_at)?null:current);setExtraListError(false)}
     }catch{if(isActive())setExtraListError(true)}
   }
   const visibleExtraRows=extraRows.filter(row=>!row.purge_at||Date.parse(row.purge_at)>archiveClock)
@@ -294,7 +300,8 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
   const [tableForm, setTableForm] = useState({ branch_id: 'BC1', from: 1, to: 10, prefix: '' })
   const [branchQrForm, setBranchQrForm] = useState({ branch_id: 'BC1' })
-  const [selectedMenuBranch, setSelectedMenuBranch] = useState(null)
+  const [selectedMenuBranch, setSelectedMenuBranch] = useState(()=>MANAGED_QR_BRANCHES.includes(initialMenu)?initialMenu:null)
+  useEffect(()=>writeNavigation(menuKey,selectedMenuBranch||(extraSelected?'extra:'+extraSelected:starterPreview?'starter':'')),[menuKey,selectedMenuBranch,extraSelected,starterPreview])
   const branchMenuRequest = useRef(0)
   const [menuLanguage, setMenuLanguage] = useState(adminLanguage)
   const [menuSearch, setMenuSearch] = useState('')
@@ -379,6 +386,7 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
 
   useEffect(() => {
     loadAll()
+    if(selectedMenuBranch)manageBranchMenu(selectedMenuBranch)
   }, [])
 
   async function loadAll() {
@@ -1174,10 +1182,10 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
             </div>
 
 {canManageTags&&starterPreview&&<QRStarterPreview name={starterUi.title} label={ui.preview}/>}
-{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} extraMenu={{...activeExtra,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
+{canManageTags&&activeExtra&&<QRMenuBuilderAdmin key={activeExtra.id} initialBranch={activeExtra.id} navigationScope={navigationScope} extraMenu={{...activeExtra,onSaved:(item_count,published)=>setExtraRows(rows=>rows.map(row=>row.id===activeExtra.id?{...row,item_count,live:row.live||published}:row))}} printConfig={{
   selectedBranch:{id:activeExtra.id,code:activeExtra.id,name:activeExtra.name},tables:[],getUrl:()=>extraMenuUrl(activeExtra.id),lang:adminLanguage
 }}/>}
-{selectedMenuBranch && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch}
+{selectedMenuBranch && <QRMenuBuilderAdmin key={selectedMenuBranch} initialBranch={selectedMenuBranch} navigationScope={navigationScope}
   canEdit={canManageTags} selectableBranches={MANAGED_QR_BRANCHES} printConfig={{
     selectedBranch: { id: selectedMenuBranch, code: selectedMenuBranch, name: branchMenuDisplayName(selectedMenuBranch) },
     branchName: branchMenuDisplayName, tables, getUrl: qrUrl, lang: adminLanguage

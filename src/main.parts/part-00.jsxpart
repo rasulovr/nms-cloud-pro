@@ -526,6 +526,7 @@ import './rms_dashboard_chart.css'
 import QRMenu from './QRMenu'
 import './QRMenu.css'
 import RMSQRMenuAdmin from './RMSQRMenuAdmin'
+import {navigationKey,readNavigation,writeNavigation} from './rmsNavigationMemory.mjs'
 import RMSLoyalty from './RMSLoyalty'
 
 
@@ -5174,7 +5175,15 @@ function App() {
   const [profile, setProfile] = useState(null)
   const [permissions, setPermissions] = useState([])
   const [theme, setThemeState] = useState(localStorage.getItem('rms_theme') || localStorage.getItem('nms_theme') || 'classic')
-  const [section, setSection] = useState('dashboard')
+  const rmsNavigationScope = session?.user?.id ? navigationKey('rms',session.user.id) : ''
+  const [selectedSection, setSelectedSection] = useState(null)
+  const section = selectedSection?.scope === rmsNavigationScope
+    ? selectedSection.value
+    : readNavigation(rmsNavigationScope,SECTIONS.map(s=>s.id),'dashboard')
+  const setSection = value => {
+    setSelectedSection({scope:rmsNavigationScope,value})
+    if (!params.has('loyalty_scan_token')) writeNavigation(rmsNavigationScope,value,'dashboard')
+  }
   const [backupSettingsRequest, setBackupSettingsRequest] = useState(0)
   const [revenueFocus, setRevenueFocus] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -5186,7 +5195,6 @@ function App() {
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 
-  useEffect(() => { setSection('dashboard') }, [session?.user?.id])
 
   const setTheme = (value) => {
     const next = value || 'classic'
@@ -5481,7 +5489,7 @@ function App() {
         {currentCanRead && section === 'salaries' && <SalaryWorkspace t={t} isAdmin={isAdmin || accessRank(sectionAccess('salaries')) >= accessRank('admin')} />}
         {currentCanRead && section === 'suppliers' && <Suppliers t={t} isAdmin={isAdmin || accessRank(sectionAccess('suppliers')) >= accessRank('admin')} />}
         {currentCanRead && section === 'debts' && <DebtsPayments t={t} />}
-        {currentCanRead && section === 'qrmenu' && <RMSQRMenuAdmin t={t} />}
+        {currentCanRead && section === 'qrmenu' && <RMSQRMenuAdmin key={rmsNavigationScope} t={t} navigationScope={rmsNavigationScope} />}
         {currentCanRead && section === 'loyalty' && <div className="grid">
           <div className="card span-2">
             <RMSLoyalty />

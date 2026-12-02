@@ -1,3 +1,4 @@
+import {navigationKey,readNavigation,writeNavigation} from './rmsNavigationMemory.mjs'
 import {QRExtraGuestInfo,QRExtraDishRating,QRDishScore,useQRDishScores} from './QRExtraGuest';
 import {qrWifiEscape,qrFeedbackBranches} from './qrExtraInfo.mjs';
 import ExtraMenuSource from './ExtraPublishedQR'
@@ -358,16 +359,18 @@ export function QRBranchPreview({branch,draft,name}){
 }
 function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPreview=null}={}) {
   const isIndependent=Boolean(independentMenu);
-  const requestedTheme = new URLSearchParams(window.location.search).get("theme");
+  const guestParams = new URLSearchParams(window.location.search);
+  const requestedTheme = guestParams.get("theme");
   const hasRequestedTheme = ["travertine", "paper", "olive", "graphite"].includes(requestedTheme);
-  const [branch, setBranch] = useState(()=>isIndependent?menuId:(branchPreview?.branch||"BC1"));
+  const branchQuery = branchPreview?[branchPreview.branch]:guestParams.getAll("branch");
+  const bc5Only = branchQuery.length === 1 && branchQuery[0].trim().toUpperCase() === "BC5";
+  const bc4Only = String(branchQuery[0] || "").trim().toUpperCase() === "BC4";
+  const guestBranch = bc5Only ? "BC5" : bc4Only ? "BC4" : guestParams.get("branch") || "BC1";
+  const branch = isIndependent ? menuId : branchPreview?.branch || guestBranch;
   // The private preview uses this same renderer, with an in-memory draft source.
   const approvedMenuDesign = true;
   const approvedPrefs = useApprovedMenuPrefs(approvedMenuDesign, !preview);
   const [designPhoto, setDesignPhoto] = useState(null);
-  const branchQuery = branchPreview?[branchPreview.branch]:new URLSearchParams(window.location.search).getAll("branch");
-  const bc5Only = branchQuery.length === 1 && branchQuery[0].trim().toUpperCase() === "BC5";
-  const bc4Only = String(branchQuery[0] || "").trim().toUpperCase() === "BC4";
   const guestCartOnly = isIndependent || bc4Only || bc5Only;
   const cartOnly = preview || guestCartOnly;
   const bc5Appearance = isIndependent || branch === "BC5";
@@ -382,9 +385,21 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
   const winterHeader = bc5Appearance && new URLSearchParams(window.location.search).get("header") !== "classic" && !(builderLive?.winter_featured?.restore_classic === true && builderLive.winter_featured.enabled !== true);
   const [bc4Variant, setBc4Variant] = useState("");
   const [bowlCounts,setBowlCounts]=useState({});
-  const [table, setTable] = useState("");
-  const [screen, setScreen] = useState("menu");
-  const [category, setCategory] = useState("\u0412\u0441\u0435");
+  const guestTable = guestParams.get("table") || "";
+  const guestScope = preview ? "" : navigationKey("guest",isIndependent?"menu":"branch",isIndependent?menuId:guestBranch,guestTable);
+  const guestScreens = ["menu","cart","info","settings",...(!cartOnly?["bill","loyalty"]:[])];
+  const table = isIndependent||preview?"":guestTable;
+  const [screen, setScreenState] = useState(()=>readNavigation(guestScope&&guestScope+":screen",guestScreens,"menu"));
+  const [category, setCategoryState] = useState(()=>readNavigation(guestScope&&guestScope+":category",null,"Все"));
+  const setScreen = value => {
+    if(!guestScreens.includes(value))return;
+    setScreenState(value);
+    writeNavigation(guestScope&&guestScope+":screen",value,"menu");
+  };
+  const setCategory = value => {
+    setCategoryState(value);
+    writeNavigation(guestScope&&guestScope+":category",value,"Все");
+  };
   const categoryDialog = useRef(null);
   // The approved default is large cards; guest selections are device-local.
   const [legacyMenuView] = useState(() => (new URLSearchParams(window.location.search).get("branch") || "BC1") === "BC1" ? "grid" : "list");
@@ -482,12 +497,6 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     setCart((current) => current.map(localizeCurrentProduct));
     setSelectedProduct((current) => current ? localizeCurrentProduct(current) : current);
   }, [language]);
-  useEffect(() => {
-    if(isIndependent||preview)return;
-    const params = new URLSearchParams(window.location.search);
-    setBranch(bc5Only ? "BC5" : bc4Only ? "BC4" : params.get("branch") || "BC1");
-    setTable(params.get("table") || "");
-  }, []);
   useEffect(() => {
     if(isIndependent)return;
     let active = true;
@@ -734,7 +743,9 @@ function StandardQRMenu({independentMenu=null,menuId="",preview=false,branchPrev
     return ["Все",...qrOrderCategories(grouped,displaySchedule,scheduleSlot)];
   }, [scheduledProducts,branch,contextualCategoryOrder,cartOnly,displaySchedule,scheduleSlot]);
   const activeCategory=categories.includes(category)?category:"Все";
-  useEffect(()=>{if(!loading&&category!==activeCategory)setCategory(activeCategory);},[loading,category,activeCategory]);
+  // Keep the saved category across network errors and time-of-day hiding.
+  // If it is no longer available, show the default, without changing the saved choice.
+
   useEffect(()=>{
     if(selectedProduct&&productDisplay.get(selectedProduct.id)?.visible===false){
       window.clearTimeout(productCloseTimerRef.current);
