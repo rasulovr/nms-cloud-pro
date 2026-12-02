@@ -39,6 +39,11 @@ try {
     await page.getByRole('button',{name:'Уведомления'}).click();
     const disclosure=page.locator('summary').filter({hasText:label});
     await disclosure.waitFor();
+    assert.deepEqual(await disclosure.evaluate(el=>{
+      const row=getComputedStyle(el.closest('li'));
+      const body=getComputedStyle(el.nextElementSibling);
+      return [row.backgroundColor,row.borderInlineStartWidth,row.borderBottomWidth,body.borderTopWidth];
+    }),['rgba(0, 0, 0, 0)','0px','0px','0px']);
     if(query.includes('locks'))assert.equal(await page.locator('summary').filter({hasText:'Есть блокировки входа'}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Открыть настройки'}).isVisible(),false);
     assert.equal(await page.getByText('Операции в этой сессии').count(),0);
@@ -53,10 +58,18 @@ try {
   const long='Очень длинное сообщение о выполненной операции. '.repeat(5).trim();
   await page.evaluate(message=>window.dispatchEvent(new CustomEvent('fixture',{detail:{message,type:'error'}})),long);
   const entry=page.locator('summary').filter({hasText:long});
-  assert.equal(await entry.evaluate(el=>el.firstElementChild.scrollWidth>el.firstElementChild.clientWidth),true);
+  const size=await entry.locator('b').evaluate(el=>({
+    visible:el.getBoundingClientRect().height, full:el.scrollHeight,
+    line:parseFloat(getComputedStyle(el).lineHeight)
+  }));
+  assert.ok(size.visible<=size.line*2+1&&size.full>size.visible,JSON.stringify(size));
+  assert.equal(await entry.evaluate(el=>getComputedStyle(el.closest('li')).borderBottomWidth),'0px');
   assert.equal(await page.locator('.rms-ha-notice-body').isVisible(),false);
   await entry.click();
   assert.equal(await page.locator('.rms-ha-notice-body').isVisible(),true);
+  assert.ok((await page.locator('.rms-ha-notice-body').textContent()).includes(long));
+  await entry.click();
+  assert.equal(await page.locator('.rms-ha-notice-body').isVisible(),false);
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button',{name:'Уведомления'}).evaluate(el=>el===document.activeElement),true);
   await page.goto(url+'?lang=az&fail');
