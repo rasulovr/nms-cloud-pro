@@ -6212,6 +6212,29 @@ function Reports({ t, permissions = [], isAdmin = false }) {
   const [supplierReportDateTo, setSupplierReportDateTo] = useState('')
   const [supplierReportPriceTab, setSupplierReportPriceTab] = useState('up')
   const [expandedSupplierReportIds, setExpandedSupplierReportIds] = useState(() => new Set())
+  const [archiveRevision,setArchiveRevision] = useState(0)
+  const [profitabilityDraftPeriod,setProfitabilityDraftPeriod] = useState(null)
+  const reportArchiveScope = effectiveReportsTab === 'profitability'
+    ? (profitabilityDraftPeriod || profitabilitySelection)
+    : effectiveReportsTab === 'revenue' ? reportArchivePeriod(monthFilter,revenueDateFrom,revenueDateTo)
+    : effectiveReportsTab === 'suppliers' ? reportArchivePeriod(monthFilter,supplierReportDateFrom,supplierReportDateTo)
+    : isProductsReportTab ? reportArchivePeriod(monthFilter,productsReportDateFrom,productsReportDateTo || (productsReportDateFrom ? todayISO() : ''))
+    : reportArchivePeriod(monthFilter)
+  const isSalesArchivePeriod = row => {
+    const ym=reportMonthValue(row)
+    return monthFilter === 'all' || (/^year:\d{4}$/.test(monthFilter) ? ym.startsWith(monthFilter.slice(5)) : ym === monthFilter)
+  }
+  const salesArchiveOptions=effectiveReportsTab==='sales'?reports.filter(r=>isSalesArchivePeriod(r)&&(departmentFilter==='all'||departmentFilter===r.department)):[]
+  const salesBranchKey=r=>r.branch_id||branches.find(b=>b.name===r.branch_name)?.id||r.branch_name
+  const salesArchiveIds=salesArchiveOptions.map(salesBranchKey).filter(Boolean)
+  const {branches:periodReportBranches,resolved:archiveEvidenceResolved}=useReportBranchArchive(supabase,branches,isProductsReportTab?'products':effectiveReportsTab,reportArchiveScope,archiveRevision,salesArchiveIds)
+  const reportBranchLabel=b=>archiveReportBranchLabel(b,t('language_label') === 'İnterfeys dili' ? 'az' : 'ru')
+  const archiveSelection=branches.some(b=>String(b.id)===String(branchFilter)&&b.is_active===false)
+  const archiveSelectionMissing=archiveSelection&&!periodReportBranches.some(b=>String(b.id)===String(branchFilter))
+  useEffect(()=>{
+    if(effectiveReportsTab!=='profitability'&&archiveEvidenceResolved&&archiveSelectionMissing)setBranchFilter('all')
+  },[effectiveReportsTab,archiveEvidenceResolved,archiveSelectionMissing])
+
 
   useEffect(() => { writeAikoSalesReports(reports) }, [reports])
   useEffect(() => { writeAikoBranchMap(branchMap) }, [branchMap])
@@ -8285,11 +8308,11 @@ function Reports({ t, permissions = [], isAdmin = false }) {
   }, [monthOptions, rmsRevenuePeriodOptions.years])
 
   const filteredReports = useMemo(() => reports.filter(r => {
-    const branchOk = branchFilter === 'all' || String(r.branch_id || r.branch_name) === String(branchFilter)
+    const branchOk = branchFilter === 'all' || String(salesBranchKey(r)) === String(branchFilter)
     const deptOk = departmentFilter === 'all' || r.department === departmentFilter
-    const monthOk = monthFilter === 'all' || reportMonthValue(r) === monthFilter
+    const monthOk = isSalesArchivePeriod(r)
     return branchOk && deptOk && monthOk
-  }), [reports, branchFilter, departmentFilter, monthFilter])
+  }), [reports, branchFilter, departmentFilter, monthFilter, branches])
 
   const isNetworkSalesView = branchFilter === 'all'
   const rows = useMemo(() => aggregateSalesRows(filteredReports, { includeBranch: !isNetworkSalesView, hiddenKeys: hiddenSalesKeys, recipeCostMap, aliases: salesNameAliases }), [filteredReports, isNetworkSalesView, hiddenSalesKeys, recipeCostMap, salesNameAliases])
@@ -8316,7 +8339,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
     const prevMonth = previousMonthKey(monthFilter)
     if (!prevMonth) return []
     const prevReports = reports.filter(r => {
-      const branchOk = branchFilter === 'all' || String(r.branch_id || r.branch_name) === String(branchFilter)
+      const branchOk = branchFilter === 'all' || String(salesBranchKey(r)) === String(branchFilter)
       const deptOk = departmentFilter === 'all' || r.department === departmentFilter
       return branchOk && deptOk && reportMonthValue(r) === prevMonth
     })
@@ -8384,7 +8407,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
 
 
   const fullPeriodReportsForMonthlySalesChart = useMemo(() => reports.filter(r => {
-    const branchOk = branchFilter === 'all' || String(r.branch_id || r.branch_name) === String(branchFilter)
+    const branchOk = branchFilter === 'all' || String(salesBranchKey(r)) === String(branchFilter)
     const deptOk = departmentFilter === 'all' || r.department === departmentFilter
     return branchOk && deptOk && reportMonthValue(r)
   }), [reports, branchFilter, departmentFilter])
@@ -8868,8 +8891,8 @@ function Reports({ t, permissions = [], isAdmin = false }) {
   }
 
   const branchOptions = [
-    ...branches.map(b => ({ id: b.id, name: b.name })),
-    ...reports.filter(r => !r.branch_id && r.branch_name).map(r => ({ id: r.branch_name, name: r.branch_name }))
+    ...periodReportBranches.map(b => ({ id: b.id, name: reportBranchLabel(b) })),
+    ...salesArchiveOptions.filter(r => !r.branch_id && r.branch_name && !branches.some(b=>b.name===r.branch_name)).map(r => ({ id: r.branch_name, name: r.branch_name }))
   ].filter((item, index, arr) => item.id && arr.findIndex(x => String(x.id) === String(item.id)) === index)
 
   const sortHeader = (field, label) => <button className="ghost small" style={{padding:'4px 6px'}} onClick={() => setSalesSort(s => ({ field, dir: s.field === field && s.dir === 'desc' ? 'asc' : 'desc' }))}>{label}{salesSort.field === field ? (salesSort.dir === 'desc' ? ' ↓' : ' ↑') : ''}</button>
@@ -8953,7 +8976,7 @@ function Reports({ t, permissions = [], isAdmin = false }) {
     if (!query) return null
     const parsed = parseAiSalesQuery(query)
     let baseReports = reports.filter(r => {
-      const branchOk = branchFilter === 'all' || String(r.branch_id || r.branch_name) === String(branchFilter)
+      const branchOk = branchFilter === 'all' || String(salesBranchKey(r)) === String(branchFilter)
       const deptOk = departmentFilter === 'all' || r.department === departmentFilter
       const ym = reportMonthValue(r)
       if (parsed.mode === 'month') return branchOk && deptOk && ym === parsed.targetMonth

@@ -135,7 +135,7 @@ function useBranches(includeInactive = false, withStatus = false) {
       let query = supabase.from('branches').select('*').order('name')
       if (!includeInactive) query = query.eq('is_active', true)
       const { data, error } = await query
-      if (!error && data?.length) {
+      if (!error && Array.isArray(data)) {
         if (alive) setBranches(data || [])
         return
       }

@@ -18,8 +18,12 @@ assert.ok(hooks.includes('function useBranches(includeInactive = false, withStat
 assert.ok(hooks.includes("if (!includeInactive) query = query.eq('is_active', true)"), 'New-operation branch lists must contain active branches only')
 assert.ok((dashboard.match(/useBranches\(true, true\)/g)||[]).length >= 2, 'Dashboard and Finance must keep archived branches in history')
 assert.match(reports, /const \{ branches, loaded: reportBranchesLoaded \} = useBranches\(true, true\)/, 'Reports must keep archived branches and wait for their loading status')
-assert.ok(settings.includes("update({ is_active: Boolean(isActive) })"), 'Settings must archive/reactivate branches without deleting them')
-assert.ok(settings.includes('История и прежние операции останутся без изменений'), 'Branch archive confirmation must explain history preservation')
+const branchArchiveSql = fs.readFileSync(new URL('../supabase/migrations/20261202070000_admin_branch_archive.sql', import.meta.url), 'utf8')
+assert.ok(settings.includes("rpc('rms_admin_set_branch_active'"), 'Settings must use the administrator-only archive/reactivate operation')
+assert.match(branchArchiveSql, /update public\.branches b set is_active=p_is_active/)
+assert.doesNotMatch(branchArchiveSql, /\bdelete\s+from\b/i)
+assert.ok(settings.includes('data !== isActive'), 'Settings cannot claim a status change unless confirmed by the database')
+assert.ok(settings.includes('История и прежние операции сохранятся'), 'Branch archive confirmation must explain history preservation')
 
 for (const article of ['Поставщики / закупки', 'Take away / packaging', 'Хозтовары', 'Закупки поставщиков / прочее', 'Зарплаты', 'Service charge персоналу', 'Налог']) {
   assert.ok(dashboard.includes(article), `Dashboard expense breakdown is missing: ${article}`)

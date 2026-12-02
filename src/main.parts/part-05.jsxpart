@@ -362,6 +362,7 @@
   </section>
 
   const refreshCurrentReport = () => {
+    setArchiveRevision(x=>x+1)
     if (effectiveReportsTab === 'overview') {
       setOverviewRevision(value => value + 1)
       return
@@ -404,11 +405,11 @@
       </label>
     </section>}
 
-    {effectiveReportsTab === 'profitability' && <RangeBranchFilters value={profitabilitySelection} selectedBranchIds={profitabilitySelection.branchIds} branches={branches} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'} disabled={rmsProfitabilityReport.loading} onApply={selection => setProfitabilitySelection(selection)} />}
+    {effectiveReportsTab === 'profitability' && <RangeBranchFilters value={profitabilitySelection} selectedBranchIds={profitabilitySelection.branchIds} branches={periodReportBranches} onDraftPeriod={setProfitabilityDraftPeriod} checkingBranches={!archiveEvidenceResolved} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'} disabled={rmsProfitabilityReport.loading} onApply={selection => setProfitabilitySelection(selection)} />}
     {effectiveReportsTab !== 'profitability' && <section className={`reports-v43-filterbar${effectiveReportsTab === 'overview' ? ' reports-overview-filters' : ''}`}>
       {!reportTabs.length && <div className="soft-alert warning reports-type-access-empty">Для этого пользователя не разрешён ни один тип отчёта. Настройте доступ в “Настройки → Пользователи → Доступ к типам отчётов”.</div>}
       {effectiveReportsTab === 'overview' && <label><span>Раздел</span><select value={effectiveReportsTab} onChange={e => setReportsTab(e.target.value)}>{reportTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}</select></label>}
-      <label><span>Филиал</span><select value={branchFilter} onChange={e => setBranchFilter(e.target.value)}><option value="all">Все филиалы</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+      <label><span>Филиал</span><select value={archiveSelectionMissing ? 'all' : branchFilter} aria-busy={!archiveEvidenceResolved} onChange={e => setBranchFilter(e.target.value)}><option value="all">Все филиалы</option>{periodReportBranches.map(b => <option key={b.id} value={b.id}>{reportBranchLabel(b)}</option>)}</select></label>
       <label><span>Период</span><ReportMonthPeriod showModeSelect={false} value={monthFilter} years={yearOptions} lang={t('language_label') === 'İnterfeys dili' ? 'az' : 'ru'} onChange={value => { setMonthFilter(value); setRevenueDateFrom(''); setRevenueDateTo(''); setRevenuePage(1) }} /></label>
       {effectiveReportsTab !== 'overview' && effectiveReportsTab !== 'profitability' && effectiveReportsTab !== 'suppliers' && effectiveReportsTab !== 'debts' && !isProductsReportTab && <label><span>Тип</span><select value={departmentFilter} onChange={e => setDepartmentFilter(e.target.value)}><option value="all">Все</option><option value="Бар">Бар</option><option value="Кухня">Кухня</option><option value="Смешанный">Смешанный</option></select></label>}
       <div className="reports-v43-filter-actions"><button className="ghost small" type="button" onClick={refreshCurrentReport}>Обновить</button><button className="ghost small" type="button">Экспорт</button><button className="small primary" type="button" onClick={() => window.print()}>Печать</button></div>
@@ -1987,6 +1988,8 @@ function Settings({ session, t, theme, setTheme, lang, setLang }) {
   const [permissions, setPermissions] = useState([])
   const [legalEntities, setLegalEntities] = useState([])
   const [branches, setBranches] = useState([])
+  const [branchStatusBusy,setBranchStatusBusy] = useState(null)
+  const branchStatusWrite = useRef(false)
   const [expenseCategories, setExpenseCategories] = useState([])
   const [newExpenseCategoryName, setNewExpenseCategoryName] = useState('')
   const [serviceBranchId, setServiceBranchId] = useState('')
@@ -2565,15 +2568,30 @@ function Settings({ session, t, theme, setTheme, lang, setLang }) {
   }
 
   async function setBranchActive(branch, isActive) {
-    if (!branch?.id) return
-    const action = isActive ? 'вернуть в активные' : 'отключить для новых операций'
-    if (!window.confirm(`${action} филиал «${branch.name}»? История и прежние операции останутся без изменений.`)) return
-    const { error } = await supabase.from('branches').update({ is_active: Boolean(isActive) }).eq('id', branch.id)
-    if (error) return setMsg(error.message)
-    setMsg(isActive
-      ? `Филиал «${branch.name}» снова доступен в новых операциях`
-      : `Филиал «${branch.name}» отключён для новых операций; история сохранена`)
-    await load()
+    if (!branch?.id || branchStatusWrite.current) return
+    const action = isActive ? 'Включить' : 'Отключить'
+    if (!window.confirm(`${action} филиал «${branch.name}»? История и прежние операции сохранятся.`)) return
+    branchStatusWrite.current = true
+    setBranchStatusBusy(branch.id)
+    try {
+      const { data, error } = await supabase.rpc('rms_admin_set_branch_active',{
+        p_branch_id:branch.id, p_is_active:isActive, p_previous_active:branch.is_active!==false
+      })
+      if (error || data !== isActive) {
+        setMsg('Не удалось изменить статус филиала: ' + (error?.message || 'статус не подтверждён'))
+        await load()
+        return
+      }
+      setBranches(rows=>rows.map(b=>b.id===branch.id ? {...b,is_active:data} : b))
+      setMsg(isActive
+        ? `Филиал «${branch.name}» снова доступен в новых операциях`
+        : `Филиал «${branch.name}» отключён; история сохранена`)
+    } catch(error) {
+      setMsg('Не удалось подтвердить статус филиала: ' + (error?.message || String(error)))
+    } finally {
+      branchStatusWrite.current = false
+      setBranchStatusBusy(null)
+    }
   }
 
   async function saveBranchRentSettings() {
@@ -3770,7 +3788,7 @@ function Settings({ session, t, theme, setTheme, lang, setLang }) {
           </div>
           <div className="card span-2"><div className="card-head"><div><h3>Настройка service charge филиала</h3><p className="hint">Выберите филиал и один раз включите service charge. В разделе “Выручка” сумма для персонала будет считаться автоматически в конце строки.</p></div><button className="small primary" onClick={saveBranchServiceSettings}>Сохранить</button></div><div className="form-grid compact"><label><span>Филиал</span><select value={serviceBranchId} onChange={e => setServiceBranchId(e.target.value)}>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="checkbox-row"><input type="checkbox" checked={serviceSettings.enabled} onChange={e => setServiceSettings(s => ({...s, enabled: e.target.checked}))} /> Учитывать service charge</label><MoneyInput label="Service charge % в счёте" value={serviceSettings.service_percent} onChange={v => setServiceSettings(s => ({...s, service_percent: v}))} /><MoneyInput label="% затрат персоналу от базы" value={serviceSettings.staff_cost_percent} onChange={v => setServiceSettings(s => ({...s, staff_cost_percent: v}))} /></div></div>
 
-          <div className="card span-2"><div className="card-head"><div><h3>Текущие филиалы</h3><p className="hint">Отключённый филиал исчезает из списков новых операций. Его выручка, расходы, документы и отчёты за прошлые периоды сохраняются.</p></div></div><div className="table-wrap"><table><thead><tr><th>Филиал</th><th>Статус</th><th></th></tr></thead><tbody>{branches.map(branch => <tr key={branch.id}><td><b>{branch.name}</b></td><td>{branch.is_active !== false ? 'Активен' : 'Отключён'}</td><td className="table-actions"><button type="button" className={branch.is_active !== false ? 'ghost small' : 'small primary'} onClick={() => setBranchActive(branch, branch.is_active === false)}>{branch.is_active !== false ? 'Отключить' : 'Включить'}</button></td></tr>)}</tbody></table></div></div>
+          <div className="card span-2"><div className="card-head"><div><h3>Текущие филиалы</h3><p className="hint">Отключённый филиал исчезает из списков новых операций. История сохраняется. В отчётах отключённый филиал виден как «Архив» только за периоды с данными.</p></div></div><div className="table-wrap"><table><thead><tr><th>Филиал</th><th>Статус</th><th></th></tr></thead><tbody>{branches.map(branch => <tr key={branch.id}><td><b>{branch.name}</b></td><td>{branch.is_active !== false ? 'Активен' : 'Отключён'}</td><td className="table-actions"><button type="button" className={branch.is_active !== false ? 'ghost small' : 'small primary'} disabled={Boolean(branchStatusBusy)} onClick={() => setBranchActive(branch, branch.is_active === false)}>{branchStatusBusy===branch.id ? 'Сохраняется…' : branch.is_active !== false ? 'Отключить' : 'Включить'}</button></td></tr>)}</tbody></table></div></div>
 
           <div className="card span-2"><div className="card-head"><div><h3>Налогообложение по филиалам</h3><p className="hint">У каждого филиала может быть свой процент налога. Используется в “Финансы ресторанов” для расчёта чистой прибыли.</p></div><button className="small primary" onClick={saveBranchTaxSettings}>Сохранить налоги</button></div><div className="table-wrap"><table><thead><tr><th>Филиал</th><th>Налог, %</th></tr></thead><tbody>{branches.map(b => <tr key={b.id}><td><b>{b.name}</b></td><td><MoneyInput label="" value={branchTaxSettings?.[b.id] ?? '8'} onChange={v => setBranchTaxSettings(prev => ({ ...prev, [b.id]: v }))} /></td></tr>)}</tbody></table></div><p className="hint">Если поле пустое — используется стандартный налог 8%. Для филиалов с другим режимом укажите нужный процент.</p></div>
 
