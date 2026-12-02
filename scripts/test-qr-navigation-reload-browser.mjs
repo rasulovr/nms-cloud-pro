@@ -50,7 +50,16 @@ try{
 
  const page=await context.newPage();
  const issues=[];page.on('pageerror',e=>issues.push(e.message));
+ await context.addInitScript(()=>{
+   if(location.pathname!=='/fixture-admin'||sessionStorage.getItem('legacy-admin-tab-seeded'))return;
+   sessionStorage.setItem('fixture-admin-ruslan:qr-admin-tab','ratings');
+   sessionStorage.setItem('legacy-admin-tab-seeded','yes');
+ });
  await page.goto(url+'/fixture-admin');
+ const topTabs=page.locator('.qr-admin-tabs');
+ assert.deepEqual(await topTabs.getByRole('button').allTextContents(),['Филиалы и меню']);
+ assert.equal(await topTabs.getByRole('button').getAttribute('aria-current'),'page');
+ await page.waitForFunction(()=>sessionStorage.getItem('fixture-admin-ruslan:qr-admin-tab')===null);
  const card=page.locator('.qr-branch-card').filter({hasText:'BC5'});
  await card.getByRole('button',{name:'Управлять'}).click();
  const nav=page.getByRole('navigation',{name:'Конструктор'});
@@ -67,6 +76,8 @@ try{
  await nav.getByRole('button',{name:'Info',exact:true}).click();
  await page.reload();
  await nav.getByRole('button',{name:'Info',exact:true,pressed:true}).waitFor();
+ await page.setViewportSize({width:390,height:800});
+ assert.deepEqual(await topTabs.getByRole('button').allTextContents(),['Филиалы и меню']);
  const guest=await context.newPage();
  guest.on('pageerror',e=>issues.push(e.message));
  await guest.goto(url+'/fixture-menu?branch=BC5&table=7');

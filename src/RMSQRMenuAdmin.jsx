@@ -33,7 +33,8 @@ const DEFAULT_QR_BRANCHES = ['BC1', 'BC2', 'BC3', 'BC4', 'BC5', 'Bistro']
 const QR_MENU_BRANCHES = ['BC1', 'BC2', 'BC4', 'BC5']
 const APPROVED_MENU_BRANCH = 'BC1'
 const MANAGED_QR_BRANCHES = QR_MENU_BRANCHES.filter(branchId=>branchId!==APPROVED_MENU_BRANCH)
-const QR_ADMIN_TABS = ['menu','tables','recommendations','ratings','bills','ads','calls','cart','status','info']
+// Keep only the branches-and-menu workspace in the top-level navigation.
+const QR_ADMIN_TABS = ['menu']
 const BRANCH_MENU_CONFIG_TABLE = '__QR_BRANCH_MENU_V1__'
 const EXTRA_MENU_TEXT = {
   ru:['Новое QR-меню','Переименовать','Название меню','Сохранить','Отмена','Не удалось загрузить дополнительные меню.','Не удалось сохранить меню.','Повторить'],
@@ -1013,16 +1014,9 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
       </section>
 
       <div className="settings-tabs qr-admin-tabs">
-        <button className={tab === 'menu' ? 'active' : ''} onClick={() => setTab('menu')}>{ui.menu}</button>
-        <button className={tab === 'tables' ? 'active' : ''} onClick={() => setTab('tables')}>{ui.tables}</button>
-        <button className={tab === 'recommendations' ? 'active' : ''} onClick={() => setTab('recommendations')}>{ui.recommendations}</button>
-        <button className={tab === 'ratings' ? 'active' : ''} onClick={() => setTab('ratings')}>{ui.ratings}</button>
-        <button className={tab === 'bills' ? 'active' : ''} onClick={() => setTab('bills')}>{ui.bills}</button>
-        <button className={tab === 'ads' ? 'active' : ''} onClick={() => setTab('ads')}>{ui.ads}</button>
-        <button className={tab === 'calls' ? 'active' : ''} onClick={() => setTab('calls')}>{ui.calls}</button>
-        <button className={tab === 'cart' ? 'active' : ''} onClick={() => setTab('cart')}>{ui.cart}</button>
-        <button className={tab === 'status' ? 'active' : ''} onClick={() => setTab('status')}>{ui.status}</button>
-        <button className={tab === 'info' ? 'active' : ''} onClick={() => setTab('info')}>{ui.info}</button>
+        {QR_ADMIN_TABS.map(key => (
+          <button key={key} type="button" className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{ui[key]}</button>
+        ))}
       </div>
 
       {msg ? <p className="hint good">{msg}</p> : null}
