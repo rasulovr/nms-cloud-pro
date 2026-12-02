@@ -24,16 +24,20 @@ function Login({ lang, setLang, t, onSignedIn }) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const pendingLogin = useRef(false)
 
   async function signIn() {
+    if (pendingLogin.current) return
+    pendingLogin.current = true
     setError('')
     const stopProgress = startGlobalProgress('Вход в RMS...')
     try {
       const rawLogin = String(login || '').trim()
       const rawPassword = String(password || '')
-      const loginGuard = await rmsGetSharedLoginGuardState(rawLogin)
-      const failLogin = async (message = t('login_error'), recordFailure = true) => {
-        if (recordFailure) await recordBrowserLoginFailure(rawLogin)
+      const emailLogin = rawLogin.includes('@') && !/@(rms|nms)\.local\.az$|@rms\.internal$/i.test(rawLogin)
+      const loginGuard = emailLogin ? {locked:false} : await rmsGetSharedLoginGuardState(rawLogin)
+      const failLogin = async (message = t('login_error')) => {
+        await recordBrowserLoginFailure(rawLogin)
         const failedState = await rmsRegisterSharedFailedLogin(rawLogin)
         stopProgress()
         if (failedState.locked) {
@@ -47,6 +51,29 @@ function Login({ lang, setLang, t, onSignedIn }) {
       if (loginGuard.locked) {
         stopProgress()
         return setError(`Слишком много неверных попыток. Вход заблокирован на ${rmsFormatLockTime(loginGuard.remainingMs)}.`)
+      }
+
+      if (emailLogin) {
+        const {data,error}=await supabase.functions.invoke('rms-password-login',{body:{login:rawLogin,password:rawPassword}})
+        const payload=error && error.context?.json ? await error.context.json().catch(()=>null) : data
+        if (!error && payload?.session?.access_token && payload?.session?.refresh_token) {
+          const sessionResult=await supabase.auth.setSession(payload.session)
+          if (!sessionResult.error && sessionResult.data?.session) {
+            setInternalSessionStorage(null)
+            stopProgress()
+            onSignedIn?.(sessionResult.data.session)
+            return
+          }
+        }
+        stopProgress()
+        if (payload?.code==='login_locked') {
+          return setError(`Слишком много неверных попыток. Вход заблокирован на ${rmsFormatLockTime((Number(payload.retry_after_seconds)||1)*1000)}.`)
+        }
+        if (payload?.code==='invalid_credentials' && Number.isInteger(payload.attempts_remaining) && payload.attempts_remaining>=0 && payload.attempts_remaining<5) {
+          return setError(`${t('login_error')}. Осталось попыток: ${payload.attempts_remaining}`)
+        }
+        if (payload?.code==='invalid_input') return setError(t('login_error'))
+        return setError(lang==='az'?'Giriş hazırda əlçatan deyil. Sonra yenidən cəhd edin.':'Вход временно недоступен. Попробуйте позже.')
       }
 
       const normalizedLogin = normalizeInternalLogin(rawLogin)
@@ -81,23 +108,12 @@ function Login({ lang, setLang, t, onSignedIn }) {
         return
       }
 
-      if (!rawLogin.includes('@') || /@(rms|nms)\.local\.az$/i.test(rawLogin) || /@rms\.internal$/i.test(rawLogin)) {
-        return await failLogin('Пользователь не найден или пароль неверный. Создайте пользователя заново в Настройки → Пользователи')
-      }
-
-      const { data, error } = await supabase.auth.signInWithPassword({ email: rawLogin.toLowerCase(), password: rawPassword })
-      if (!error && data?.session) {
-        await rmsClearSharedLoginGuard(rawLogin)
-        setInternalSessionStorage(null)
-        stopProgress()
-        onSignedIn?.(data.session)
-        return
-      }
-
-      return await failLogin(error?.message || t('login_error'),isInvalidPasswordError(error))
+      return await failLogin(t('login_error'))
     } catch (e) {
       stopProgress()
       setError(e?.message || t('login_error'))
+    } finally {
+      pendingLogin.current = false
     }
   }
 

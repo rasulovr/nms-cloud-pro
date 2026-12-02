@@ -2289,7 +2289,18 @@ function Settings({ session, t, theme, setTheme, lang, setLang, backupSettingsRe
       setPasswordStatuses(prev => ({ ...prev, [userId]: { type: 'error', text: 'Login пользователя не найден' } }))
       return
     }
-    await rmsClearSharedLoginGuard(login)
+    const emailLogin = loginName?.includes('@') && !/@(rms|nms)\.local\.az$|@rms\.internal$/i.test(loginName)
+    const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(emailLogin?'email:'+loginName.trim().toLowerCase():login))
+    const key=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+    const reset=await supabase.rpc('rms_admin_reset_login_lock',{p_key:key})
+    if (reset.error) {
+      setPasswordStatuses(prev => ({...prev,[userId]:{type:'error',text:'Не удалось проверить или снять блокировку на сервере'}}))
+      return
+    }
+    if (!reset.data) {
+      setPasswordStatuses(prev => ({...prev,[userId]:{type:'success',text:'На сервере нет активного счётчика для этого пользователя'}}))
+      return
+    }
     setLoginGuardRevision(v => v + 1)
     setPasswordStatuses(prev => ({ ...prev, [userId]: { type: 'success', text: 'Блокировка и счётчик попыток обнулены' } }))
     setMsg(`Блокировка пользователя ${login} снята`)
@@ -3844,7 +3855,6 @@ function Settings({ session, t, theme, setTheme, lang, setLang, backupSettingsRe
             <p className="hint">Внутренние пользователи RMS входят по login/password без Supabase Auth. Раздел с доступом “Нет доступа” полностью скрывается из меню.</p>
             <div className="users-admin-panel">{users.map(u => {
                 const userLogin = u.login_name || (u.email || '').split('@')[0] || u.id
-                const guardState = rmsGetLoginGuardState(userLogin)
                 const passwordStatus = passwordStatuses[u.id]
                 return <div className="user-admin-card" key={`${u.id}-${loginGuardRevision}`}>
                   <div className="user-admin-head">
@@ -3879,8 +3889,8 @@ function Settings({ session, t, theme, setTheme, lang, setLang, backupSettingsRe
 
                     <div className="user-admin-status-block">
                       <span className="user-admin-label">Статус входа</span>
-                      {guardState.locked ? <div><strong className="bad">Заблокирован</strong><div className="hint">Осталось: {rmsFormatLockTime(guardState.remainingMs)}</div></div> : guardState.attempts > 0 ? <div><strong>Попыток: {guardState.attempts}</strong><div className="hint">До блокировки: {Math.max(0, RMS_LOGIN_MAX_FAILED_ATTEMPTS - guardState.attempts)}</div></div> : <span className="good">Доступен</span>}
-                      <button className="small" style={{marginTop:8}} onClick={() => resetUserLoginLock(userLogin, u.id)}>Обнулить счётчик попыток</button>
+                      <span className="hint">Активные блокировки видны в уведомлениях → Безопасность.</span>
+                      <button className="small" style={{marginTop:8}} onClick={() => resetUserLoginLock(u.role==='admin' && u.email ? u.email : userLogin, u.id)}>Обнулить счётчик попыток</button>
                       {u.role !== 'admin' && <button className="small" style={{marginTop:8, marginLeft:6}} onClick={() => syncUserAuth(u.id, userLogin)}>Синхронизировать вход</button>}
                     </div>
                   </div>

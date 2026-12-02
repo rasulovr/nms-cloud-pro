@@ -24,7 +24,8 @@ await recordBrowserLoginFailure('owner@example.test',now,{getItem:()=>null,setIt
 for(let i=0;i<38;i++)await recordBrowserLoginFailure('owner@example.test',now+i,storage);
 assert.deepEqual(await readBrowserLoginFailures('owner@example.test',now+100,storage),{count:30,last:new Date(now+37).toISOString(),capped:true});
 const login=readFileSync(new URL('../src/main.parts/part-02.jsxpart',import.meta.url),'utf8').split('function useBranches')[0];
-assert.ok(login.includes('if (recordFailure) await recordBrowserLoginFailure(rawLogin)'));
-assert.ok(login.includes("failLogin(error?.message || t('login_error'),isInvalidPasswordError(error))"));
-assert.match(login,/if \(!error && data\?\.session\) \{\s*await rmsClearSharedLoginGuard\(rawLogin\)/);
+assert.ok(login.includes("await recordBrowserLoginFailure(rawLogin)"));
+assert.ok(login.includes("supabase.functions.invoke('rms-password-login'"));
+assert.match(login,/attempts_remaining>=0/);
+assert.match(login,/setSession\(payload.session\)/);
 console.log('Login notice history: own-account isolation, 24h expiry, bounded counts, no identifiers, storage errors and credential classification passed');

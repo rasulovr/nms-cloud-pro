@@ -176,9 +176,21 @@ Deno.serve(async (request: Request) => {
     stage = 'rate_limit'
     const loginHash = await sha256(login)
     const now = Date.now()
-    const { data: attempt } = await admin.from('rms_internal_auth_attempts').select('*').eq('login_hash', loginHash).maybeSingle()
+    const { data: attempt, error: attemptError } = await admin.from('rms_internal_auth_attempts').select('locked_until').eq('login_hash', loginHash).maybeSingle()
+    if (attemptError) throw attemptError
     const lockedUntil = attempt?.locked_until ? new Date(attempt.locked_until).getTime() : 0
-    if (lockedUntil > now) return response(origin, 429, { error: 'Слишком много попыток. Повторите вход позже.' })
+    if (lockedUntil > now) return response(origin,429,{code:'login_locked',retry_after_seconds:Math.ceil((lockedUntil-now)/1000)})
+    const rejectCredentials = async () => {
+      const failure = await admin.rpc('rms_record_server_login_failure',{p_key:loginHash})
+      if (failure.error) throw failure.error
+      return response(origin,failure.data?.blocked?429:401,{
+        ...failure.data,code:failure.data?.blocked?'login_locked':'invalid_credentials',error:'Неверный логин или пароль',
+      })
+    }
+    const clearAndLog = async (userId: string) => {
+      const result=await admin.rpc('rms_record_server_login_success',{p_key:loginHash,p_actor:userId})
+      if (result.error) throw result.error
+    }
 
     stage = 'legacy_credentials'
     const { data: setting, error: settingError } = await admin.from('rms_app_settings').select('value').eq('key', 'internal_users_v2').single()
@@ -186,18 +198,46 @@ Deno.serve(async (request: Request) => {
     const users = setting?.value && typeof setting.value === 'object' ? setting.value : {}
     const internalUser = users[login]
     const validUser = internalUser && internalUser.is_active !== false
+    // Migrated accounts no longer store plaintext credentials in app settings.
+    // Authenticate only against the existing, explicitly linked Auth identity.
+    if (validUser && !String(internalUser.password || '')) {
+      stage = 'lookup_migrated_auth_link'
+      const linked = await admin.from('rms_internal_auth_accounts')
+        .select('auth_user_id,internal_id,login,is_active')
+        .eq('login', login).maybeSingle()
+      if (linked.error) throw linked.error
+      const link = linked.data
+      if (!link?.auth_user_id || link.is_active !== true || link.login !== login || link.internal_id !== internalUser.id) {
+        return await rejectCredentials()
+      }
+      stage = 'load_migrated_auth_user'
+      const loaded = await admin.auth.admin.getUserById(link.auth_user_id)
+      if (loaded.error) throw loaded.error
+      const authUser = loaded.data.user
+      if (!authUser?.email || authUser.id !== link.auth_user_id) return await rejectCredentials()
+      stage = 'authenticate_migrated_user'
+      const signedIn = await publicClient.auth.signInWithPassword({ email: authUser.email, password })
+      if (signedIn.error) {
+        if (signedIn.error.status === 429) return response(origin, 429, { error: 'Слишком много попыток. Повторите вход позже.' })
+        if (signedIn.error.status >= 500 || !signedIn.error.status) throw signedIn.error
+        return await rejectCredentials()
+      }
+      if (!signedIn.data.session || signedIn.data.user?.id !== link.auth_user_id || signedIn.data.session.user?.id !== link.auth_user_id) {
+        throw new Error('Authenticated identity mismatch')
+      }
+      stage = 'load_migrated_permissions'
+      const permissionSetting = await admin.from('rms_app_settings').select('value').eq('key', 'internal_permissions_v2').single()
+      if (permissionSetting.error) throw permissionSetting.error
+      await clearAndLog(link.auth_user_id)
+      return response(origin, 200, {
+        session: signedIn.data.session,
+        internal_user: { id: internalUser.id, login, role: internalUser.role || 'employee', is_active: true },
+        permissions: permissionSetting.data?.value?.[internalUser.id] || {},
+      })
+    }
     const validPassword = validUser && constantTimeEqual(password, String(internalUser.password || ''))
 
-    if (!validPassword) {
-      const resetWindow = !attempt?.window_started_at || now - new Date(attempt.window_started_at).getTime() > 15 * 60 * 1000
-      const attempts = resetWindow ? 1 : Number(attempt?.attempts || 0) + 1
-      const nextLock = attempts >= 5 ? new Date(now + 5 * 60 * 1000).toISOString() : null
-      await admin.from('rms_internal_auth_attempts').upsert({
-        login_hash: loginHash, attempts, window_started_at: resetWindow ? new Date(now).toISOString() : attempt.window_started_at,
-        locked_until: nextLock, updated_at: new Date(now).toISOString(),
-      })
-      return response(origin, 401, { error: 'Неверный логин или пароль' })
-    }
+    if (!validPassword) return await rejectCredentials()
 
     stage = 'lookup_auth_link'
     const { data: existingLink, error: existingLinkError } = await admin
@@ -279,7 +319,7 @@ Deno.serve(async (request: Request) => {
     }, { onConflict: 'auth_user_id' })
     if (linked.error) throw linked.error
 
-    await admin.from('rms_internal_auth_attempts').delete().eq('login_hash', loginHash)
+    await clearAndLog(authUser.id)
     return response(origin, 200, {
       session: signedIn.data.session,
       internal_user: { id: internalUser.id, login, role: internalUser.role || 'employee', is_active: true },
@@ -292,3 +332,5 @@ Deno.serve(async (request: Request) => {
     return response(origin, 500, { error: 'Не удалось выполнить защищённый вход', code: `AUTH_${stage.toUpperCase()}`, technical_code: technicalCode })
   }
 })
+
+

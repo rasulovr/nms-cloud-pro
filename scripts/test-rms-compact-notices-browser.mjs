@@ -17,7 +17,10 @@ const today=new Date('2026-12-02T00:00Z');
 const load=async()=>q.has('fail')?{error:true}:{data:{
   monitoring_since:new Date(+today-Number(q.get('days')||1)*86400000).toISOString(),
   checked_at:today.toISOString(),last_backup_at:q.has('verified')?today.toISOString():null,
-  internal_attempts:0,internal_locks:Number(q.get('locks')||0),access_changes:0
+  internal_attempts:q.has('journal')?5:0,internal_locks:Number(q.get('locks')||0),access_changes:0,
+  security_server_history:q.has('journal'),security_failures_15m:5,
+  security_events:[{kind:'login_success',at:today.toISOString(),actor:'fixture'}],
+  business_changes:[{action:'update',area:'daily_expenses',at:today.toISOString(),actor:'fixture'}]
 }};
 const R=React.createElement,admin=!q.has('staff');
 const App=()=>{const [backup,showBackup]=React.useState(false);return R('div',{className:'rms-pro-shell'},R(Header,{
@@ -70,6 +73,13 @@ try {
   await failed.waitFor();
   assert.equal(await failed.locator('span').textContent(),'2');
   await page.getByText(/За последние 24 часа/).waitFor();
+  await page.goto(url+'?journal');
+  await page.getByRole('button',{name:'Уведомления'}).click();
+  await page.getByText('Серия неудачных входов',{exact:true}).waitFor();
+  await page.locator('summary').filter({hasText:'Журнал безопасности'}).click();
+  await page.getByText(/Вход выполнен/).waitFor();
+  await page.locator('summary').filter({hasText:'Журнал изменений'}).click();
+  await page.getByText(/Изменение: Расходы/).waitFor();
   await page.goto(url+'?staff');
   await page.getByRole('button',{name:'Уведомления'}).click();
   assert.equal(await page.getByText('Бэкап не подтверждён').count(),0);

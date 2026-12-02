@@ -44,5 +44,5 @@ export async function readBrowserLoginFailures(login, now = Date.now(), storage)
 
 export function isInvalidPasswordError(error) {
   return error?.code === 'invalid_credentials' ||
-    (Number(error?.status) === 400 && /^invalid login credentials$/i.test(String(error?.message ?? '').trim()));
+    ([400,401].includes(Number(error?.status)) && /^(invalid login credentials|invalid (?:email|login) or password|неверный логин или пароль)[.!]?$/i.test(String(error?.message ?? '').trim()));
 }

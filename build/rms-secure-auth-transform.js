@@ -4,7 +4,11 @@ const secureLogin = `const normalizedLogin = normalizeInternalLogin(rawLogin)
         const { data: secureAuth, error: secureAuthError } = await supabase.functions.invoke('rms-internal-auth', { body: { login: normalizedLogin, password: rawPassword } })
         if (secureAuthError || !secureAuth?.session || !secureAuth?.internal_user) {
           stopProgress()
-          return setError(secureAuth?.error || 'Пользователь не найден или пароль неверный')
+          const payload = secureAuthError?.context?.json ? await secureAuthError.context.json().catch(()=>null) : secureAuth
+          if (payload?.code==='login_locked') return setError('Слишком много неверных попыток. Вход заблокирован на '+rmsFormatLockTime((Number(payload.retry_after_seconds)||1)*1000)+'.')
+          if (payload?.code==='invalid_credentials' && Number.isInteger(payload.attempts_remaining) && payload.attempts_remaining>=0 && payload.attempts_remaining<5)
+            return setError(t('login_error')+'. Осталось попыток: '+payload.attempts_remaining)
+          return setError(payload?.error || t('login_error'))
         }
         const safeInternalUser = secureAuth.internal_user
         const loginName = safeInternalUser.login || normalizedLogin
@@ -196,10 +200,10 @@ export function rmsSecureAuthTransform(source) {
     "const rawPassword = String(document.querySelector('input[autocomplete=\"current-password\"]')?.value || password || '').trim()"
   )
   result = result.replace(
-    'const loginGuard = await rmsGetSharedLoginGuardState(rawLogin)',
-    "const loginGuard = (!rawLogin.includes('@') || /@(rms|nms)\\.local\\.az$/i.test(rawLogin) || /@rms\\.internal$/i.test(rawLogin)) ? { locked: false } : await rmsGetSharedLoginGuardState(rawLogin)"
+    'const loginGuard = emailLogin ? {locked:false} : await rmsGetSharedLoginGuardState(rawLogin)',
+    "const loginGuard = { locked: false }"
   )
-  result = replaceRange(result, 'const normalizedLogin = normalizeInternalLogin(rawLogin)', 'const { data, error } = await supabase.auth.signInWithPassword', secureLogin)
+  result = replaceRange(result, 'const normalizedLogin = normalizeInternalLogin(rawLogin)', '    } catch (e) {', secureLogin)
   result = result.replace(
     "const { data, error } = await supabase.rpc('rms_suppliers_workspace')",
     `const storedInternal = getInternalSessionStorage()

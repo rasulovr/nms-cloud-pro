@@ -1,6 +1,6 @@
 const rmsLoadAdminNotificationSummary = () => supabase.rpc('rms_admin_notification_summary')
 import RmsHeaderActions, {RmsBackupOverview} from './RmsHeaderActions.jsx'
-import {isInvalidPasswordError,recordBrowserLoginFailure} from './rmsLoginNoticeHistory.mjs'
+import {recordBrowserLoginFailure} from './rmsLoginNoticeHistory.mjs'
 import RmsLoading, { RmsLoadingGlyph } from './RmsLoading.jsx'
 import {readOverviewProfit, overviewProfitView} from './reports-overview-profit.mjs'
 import {currentRevenueMonth,futureRevenueMonth,completedRevenuePeriod,currentRevenueComparison,unavailableRevenueComparison,revenueComparisonValues,unavailableRevenueForecast} from './revenue-period.mjs'
@@ -2212,8 +2212,11 @@ async function hydrateRmsInternalAuthFromCloud() {
 async function rmsReadSharedLoginGuard() {
   const cloud = await readRmsAppSetting(RMS_LOGIN_GUARD_SETTING, null)
   if (cloud && typeof cloud === 'object' && !Array.isArray(cloud)) {
-    rmsWriteLoginGuard(cloud)
-    return cloud
+    const guard = { ...rmsReadLoginGuard() };
+    for (const [key, value] of Object.entries(cloud)) {
+      if (!guard[key] || Date.parse(value?.updated_at || '') >= Date.parse(guard[key]?.updated_at || '')) guard[key] = value
+    }
+    return guard
   }
   return rmsReadLoginGuard()
 }
@@ -2230,7 +2233,7 @@ async function rmsGetSharedLoginGuardState(login) {
     rmsWriteLoginGuard(guard)
     await writeRmsAppSetting(RMS_LOGIN_GUARD_SETTING, guard)
   }
-  return { key, locked: false, attempts: 0, lockedUntil: 0, remainingMs: 0 }
+  return { key, locked: false, attempts: lockedUntil ? 0 : Math.max(0, parseNum(row.attempts)), lockedUntil: 0, remainingMs: 0 }
 }
 
 async function rmsRegisterSharedFailedLogin(login) {
@@ -2238,19 +2241,21 @@ async function rmsRegisterSharedFailedLogin(login) {
   const guard = await rmsReadSharedLoginGuard()
   const previous = guard[key] || { attempts: 0, locked_until: 0 }
   const now = Date.now()
-  if (parseNum(previous.locked_until) > now) return rmsGetSharedLoginGuardState(login)
-  const attempts = parseNum(previous.attempts) + 1
+  const until = parseNum(previous.locked_until)
+  if (until > now) return { key, locked: true, attempts: parseNum(previous.attempts), lockedUntil: until, remainingMs: until - now }
+  const updatedAt = Date.parse(previous.updated_at || '')
+  const attempts = (until || !Number.isFinite(updatedAt) || now - updatedAt >= 15 * 60 * 1000 ? 0 : parseNum(previous.attempts)) + 1
   const lockedUntil = attempts >= RMS_LOGIN_MAX_FAILED_ATTEMPTS ? now + RMS_LOGIN_LOCK_MS : 0
   guard[key] = { attempts, locked_until: lockedUntil, updated_at: new Date().toISOString() }
   rmsWriteLoginGuard(guard)
   await writeRmsAppSetting(RMS_LOGIN_GUARD_SETTING, guard)
-  return rmsGetSharedLoginGuardState(login)
+  return { key, locked: !!lockedUntil, attempts, lockedUntil, remainingMs: lockedUntil ? lockedUntil - now : 0 }
 }
 
 async function rmsClearSharedLoginGuard(login) {
   const key = rmsLoginGuardLoginKey(login)
   const guard = await rmsReadSharedLoginGuard()
-  delete guard[key]
+  guard[key] = { attempts: 0, locked_until: 0, updated_at: new Date().toISOString() }
   rmsWriteLoginGuard(guard)
   await writeRmsAppSetting(RMS_LOGIN_GUARD_SETTING, guard)
 }

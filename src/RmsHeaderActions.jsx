@@ -57,6 +57,12 @@ function SystemNotices({state,lang,onRetry,onBackup,releaseChanged,browserFailur
   const health=data?backupHealth(data.last_backup_at,data.monitoring_since,Date.parse(data.checked_at)):null;
   const backupLabel=health?({success:short.backupOk,info:short.backupUnknown,warning:short.backupWarning,critical:short.backupCritical})[health.severity]:null;
   const failed=Number(data?.internal_attempts)||0, locked=Number(data?.internal_locks)||0;
+  const serverJournal=data?.security_server_history===true, burst=serverJournal&&Number(data?.security_failures_15m)>=5;
+  const security=locale==='ru'?'Безопасность':'Təhlükəsizlik';
+  const auditArea=locale==='ru'
+    ? {daily_revenue:'Выручка',daily_revenue_entries:'Выручка',daily_expenses:'Расходы',salary_periods:'Зарплата',salary_payments:'Выплаты',supplier_purchases:'Закупки',supplier_payments:'Оплаты поставщикам',suppliers:'Поставщики',employees:'Сотрудники',branches:'Филиалы',menu_items:'Позиции меню'}
+    : {daily_revenue:'Gəlir',daily_revenue_entries:'Gəlir',daily_expenses:'Xərclər',salary_periods:'Maaş',salary_payments:'Ödənişlər',supplier_purchases:'Alışlar',supplier_payments:'Təchizatçı ödənişləri',suppliers:'Təchizatçılar',employees:'İşçilər',branches:'Filiallar',menu_items:'Menyu'};
+  const auditVerb=locale==='ru'?{create:'Создание',update:'Изменение',delete:'Удаление'}:{create:'Yaradıldı',update:'Dəyişdirildi',delete:'Silindi'};
   return <section className="rms-ha-system" aria-label={u.title}>
     <ul className="rms-ha-system-list">
       {!data&&state.error&&<Notice defaultOpen label={short.unavailable} severity="warning">
@@ -69,10 +75,30 @@ function SystemNotices({state,lang,onRetry,onBackup,releaseChanged,browserFailur
           {health.severity!=='success'&&<p>{u.backupTip}</p>}
           {onBackup&&<button type="button" className="rms-ha-link" onClick={onBackup}>{u.backupAction}</button>}
         </Notice>
-        <Notice defaultOpen label={locked?short.loginCritical:failed?short.loginWarning:short.loginOk}
-          summary={locked||failed?String(locked||failed):null} severity={locked?'critical':failed?'warning':'info'}>
-          <p>{u.attempts} {failed}. {u.locks} {locked}.</p>
+        <Notice defaultOpen label={security}
+          summary={locked?short.loginCritical:burst?(locale==='ru'?'Серия неудачных входов':'Ardıcıl uğursuz girişlər'):failed?`${short.loginWarning}: ${failed}`:null}
+          severity={locked?'critical':failed?'warning':'info'}>
+          <p>{serverJournal?(locale==='ru'?'Неудачные входы за 24 часа (сервер):':'24 saatda uğursuz girişlər (server):'):u.attempts} {failed}. {u.locks} {locked}.</p>
+          {serverJournal&&burst&&<p>{locale==='ru'?'Несколько ошибок за короткое время. Это повод проверить доступы, но не доказательство атаки.':'Qısa müddətdə bir neçə uğursuz cəhd. Girişləri yoxlayın.'}</p>}
           {!!(failed||locked)&&<p>{u.loginTip} {formatTime(data.last_failed_at,lang)}</p>}
+          {serverJournal&&<details className="rms-ha-security-journal"><summary>{locale==='ru'?'Журнал безопасности':'Təhlükəsizlik jurnalı'}</summary>
+            {!!data.security_events?.length
+              ? <ol>{data.security_events.map((event,i)=><li key={i}>
+                <time dateTime={event.at}>{formatTime(event.at,lang)}</time>{' · '}
+                {(locale==='ru'?{login_success:'Вход выполнен',login_failure:'Неверные данные входа',login_lock:'Вход заблокирован',login_reset:'Сброс блокировки',access_change:'Изменены пользователи или права'}:{login_success:'Uğurlu giriş',login_failure:'Uğursuz giriş',login_lock:'Giriş bloklandı',login_reset:'Bloklama ləğv edildi',access_change:'Giriş icazələri dəyişdi'})[event.kind]}
+                {event.actor&&' · '+event.actor}
+              </li>)}</ol>
+              : <p>{locale==='ru'?'Нет записанных событий.':'Qeydə alınmış hadisə yoxdur.'}</p>}
+          </details>}
+          {serverJournal&&<details><summary>{locale==='ru'?'Журнал изменений':'Dəyişikliklər jurnalı'}</summary>
+            {!!data.business_changes?.length
+              ? <ol>{data.business_changes.map((event,i)=><li key={i}>
+                <time dateTime={event.at}>{formatTime(event.at,lang)}</time>{' · '}
+                {auditVerb[event.action]|| (locale==='ru'?'Действие':'Əməliyyat')}{': '}{auditArea[event.area]}
+                {event.actor&&' · '+event.actor}
+              </li>)}</ol>
+              : <p>{locale==='ru'?'Нет записанных изменений.':'Qeydə alınmış dəyişiklik yoxdur.'}</p>}
+          </details>}
         </Notice>
         {!!data.access_changes&&<Notice defaultOpen label={short.access} summary={String(data.access_changes)}>
           <p>{u.changes} {data.access_changes}. {formatTime(data.last_access_change_at,lang)}</p>
@@ -168,6 +194,7 @@ export default function RmsHeaderActions({bell,help,lang,name,initial,isAdmin,li
   const toggle=key=>{
     if(key==='events'){
       markRead();
+      if(active!=='events'&&loadSystemStatus)setRecheck(n=>n+1);
       if(versionUnread&&releaseKey){try{localStorage.setItem(releaseKey,release)}catch{}setVersionUnread(false);}
     }
     setActive(active===key?null:key)
