@@ -75,6 +75,17 @@ try {
   assert.doesNotMatch(await starter.textContent(),/BC5|Barista/i);
   assert.equal(await page.locator('.qr-branch-grid').getByText('BC1',{exact:true}).count(),0);
   const bc5=page.locator('.qr-branch-card').filter({has:page.getByText('BC5',{exact:true})});
+  await starter.getByText('Основной шаблон',{exact:true}).waitFor();
+  await starter.getByText('Создать меню',{exact:true}).waitFor();
+  for(const width of [1630,390]) {
+    await page.setViewportSize({width,height:900});
+    const [templateBox,branchBox,plusBox,qrBox,previewBox,manageBox]=await Promise.all([
+      starter.boundingBox(),bc5.boundingBox(),plus.boundingBox(),bc5.getByRole('img',{name:'QR BC5'}).boundingBox(),
+      starter.getByRole('button',{name:'Предпросмотр',exact:true}).boundingBox(),bc5.getByRole('button',{name:'Управлять',exact:true}).boundingBox()
+    ]);
+    for(const [a,b] of [[templateBox.width,branchBox.width],[templateBox.height,branchBox.height],[plusBox.width,qrBox.width],[plusBox.height,qrBox.height],[previewBox.y-templateBox.y,manageBox.y-branchBox.y]])assert.ok(Math.abs(a-b)<=1.1,`expected matching grid dimensions at ${width}: ${a} vs ${b}`);
+  }
+  await page.setViewportSize({width:1200,height:800});
   await bc5.getByRole('button',{name:/Переименовать:/}).click();
   await page.getByRole('dialog').getByRole('textbox',{name:'Название меню'}).fill('BC5 новое имя');
   await page.getByRole('dialog').getByRole('button',{name:'Сохранить',exact:true}).click();
@@ -156,7 +167,7 @@ try {
   await dlg.getByRole('button',{name:'Сохранить',exact:true}).click();
   const card=page.locator('.qr-extra-card').filter({hasText:'Переименовано'});
   const del=card.getByRole('button',{name:'Удалить меню: Переименовано'});
-  assert.equal(await del.locator('svg').getAttribute('width'),'23');
+  assert.equal(await del.locator('svg').getAttribute('width'),await card.getByRole('button',{name:'Переименовать: Переименовано'}).locator('svg').getAttribute('width'));
   assert.equal((await del.textContent()).trim(),'');
   await del.click();await dlg.getByRole('button',{name:'Отмена'}).click();assert.equal(archiveRequests,0);
   await del.click();await dlg.getByRole('button',{name:'Удалить',exact:true}).click();

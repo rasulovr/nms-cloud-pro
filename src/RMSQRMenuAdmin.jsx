@@ -58,9 +58,9 @@ function ExtraDialog({title,onCancel,busy,children}){
   </dialog>
 }
 const STARTER_MENU_TEXT = {
-  ru: {title:'Стартовое меню',summary:'4 категории · 8 позиций',details:'Завтраки, горячие блюда, десерты и напитки',copy:'Новое меню создаётся из стартового шаблона. Действующие меню филиалов остаются отдельными.'},
-  az: {title:'Başlanğıc menyu',summary:'4 kateqoriya · 8 mövqe',details:'Səhər yeməkləri, isti yeməklər, desertlər və içkilər',copy:'Yeni menyu şablon əsasında yaradılır. Filialların mövcud menyuları ayrıca qalır.'},
-  en: {title:'Starter menu',summary:'4 categories · 8 items',details:'Breakfast, mains, desserts and drinks',copy:'New menus start from the template. Existing branch menus remain independent.'}
+  ru: {title:'Стартовое меню',summary:'4 категории · 8 позиций',badge:'Основной шаблон',action:'Создать меню',copy:'Новое меню создаётся из стартового шаблона. Действующие меню филиалов остаются отдельными.'},
+  az: {title:'Başlanğıc menyu',summary:'4 kateqoriya · 8 mövqe',badge:'Əsas şablon',action:'Menyu yarat',copy:'Yeni menyu şablon əsasında yaradılır. Filialların mövcud menyuları ayrıca qalır.'},
+  en: {title:'Starter menu',summary:'4 categories · 8 items',badge:'Main template',action:'Create a menu',copy:'New menus start from the template. Existing branch menus remain independent.'}
 }
 const extraMenuUrl = id => appOrigin()+'/?qr=menu&extra_menu='+encodeURIComponent(id)
 
@@ -1129,12 +1129,15 @@ export default function RMSQRMenuAdmin({ lang = localStorage.getItem('rms_lang')
               {canManageTags&&!archiveIntent&&archiveError&&<p role="alert">{archiveError}</p>}
               {canManageTags&&extraListError&&<p role="alert">{listExtraError} <button type="button" onClick={()=>loadExtras()}>{retryExtra}</button></p>}
               <div className="qr-branch-grid">
-                {canManageTags&&<article className="qr-branch-card qr-starter-card" aria-label={starterUi.title}>
-                  <div className="qr-branch-card-top"><div className="qr-branch-code"><LayoutTemplate size={16}/><b>{starterUi.title}</b></div></div>
-                  <div className="qr-starter-layout"><div><p>{starterUi.summary}</p></div>
-                    <button type="button" className="qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={22} aria-hidden="true"/></button>
+                {canManageTags&&<article className={`qr-branch-card qr-starter-card${starterPreview?' selected':''}`} aria-label={starterUi.title}>
+                  <div className="qr-branch-card-top">
+                    <div className="qr-branch-code"><QrCode size={16} aria-hidden="true"/><b>QR Menu</b></div>
+                    <span className="qr-status-chip qr-template-chip"><LayoutTemplate size={13} aria-hidden="true"/>{starterUi.badge}</span>
                   </div>
-                  <small>{starterUi.details}</small>
+                  <div className="qr-branch-card-main">
+                    <button type="button" className="qr-menu-tile-code qr-extra-create" onClick={()=>editExtra()} disabled={extraBusy} title={createMenu} aria-label={createMenu} aria-haspopup="dialog" aria-expanded={Boolean(extraForm&&!extraForm.id)}><Plus size={27} aria-hidden="true"/></button>
+                    <div><h4>{starterUi.title}</h4><p>{starterUi.summary}</p><small>{starterUi.action}</small></div>
+                  </div>
                   <div className="qr-branch-actions"><button type="button" className="qr-branch-manage" aria-expanded={starterPreview} onClick={()=>{setSelectedMenuBranch(null);setExtraSelected(null);setStarterPreview(!starterPreview)}}>{ui.preview}</button></div>
                 </article>}
                 {MANAGED_QR_BRANCHES.map(branchId => (
