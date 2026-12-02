@@ -5599,9 +5599,10 @@ async function readRmsProfitabilitySnapshot(branches, profitabilitySelection) {
       ])
       const enabledServiceBranchIds = new Set((branches || []).filter(branch => branch.service_charge_enabled).map(branch => String(branch.id)))
       const serviceRows = allServiceRows.filter(row => enabledServiceBranchIds.has(String(row.branch_id)))
-      const [taxSettings, bankCommissionSetting] = await Promise.all([
+      const [taxSettings, bankCommissionSetting, partnerFeeRules] = await Promise.all([
         readRmsAppSetting(RMS_BRANCH_TAX_RATE_SETTING, {}, true),
-        readRmsAppSetting(RMS_BANK_COMMISSION_RATE_SETTING, RMS_DEFAULT_BANK_COMMISSION_RATE, true)
+        readRmsAppSetting(RMS_BANK_COMMISSION_RATE_SETTING, RMS_DEFAULT_BANK_COMMISSION_RATE, true),
+        readRmsAppSetting('recurring_partner_fee_rules_v1', [], true)
       ])
       if(bankCommissionSetting==null||String(bankCommissionSetting).trim()===''||!Number.isFinite(Number(bankCommissionSetting))||Number(bankCommissionSetting)<0||Number(bankCommissionSetting)>100)throw Error('Некорректная ставка банковской комиссии')
       const bankCommissionRate = rmsBankCommissionRate(bankCommissionSetting)
@@ -5621,6 +5622,8 @@ async function readRmsProfitabilitySnapshot(branches, profitabilitySelection) {
       const componentRecords = protectedRecords
       const reviewed = await resolveComponentRecords(componentRecords, reviewedInputs)
       const adjusted = buildReviewedAdjustments(reviewed.validated, reviewedInputs)
+      const partnerFees = applyRecurringPartnerFees({rules:partnerFeeRules,period,branchRows:branches,dailyExpenseRows:adjusted.dailyExpenseRows,throughMonth:currentBakuMonth(),closedPeriods:reviewed.periodStatuses})
+      adjusted.dailyExpenseRows = partnerFees.rows
       // Keep validated source corrections; only the accounting/verification coupling changes.
       let operational
       try {
@@ -5645,7 +5648,7 @@ async function readRmsProfitabilitySnapshot(branches, profitabilitySelection) {
         const marker = rmsReportBankBasis(row)
         return marker ? { verified: true, grossBank: bank, netBank: bank * (1 - bankCommissionRate / 100) } : bankEvidence.byId.get(String(row.id)) || null
       })
-      const coverageIssues = [...(verificationReadError?[{reason:"verification-read-error",severity:"preliminary"}]:[]), ...profitabilityAccrualIssues(reviewedInputs, period.from, period.toExclusive, enabledServiceBranchIds), ...reviewed.held, ...adjusted.held, ...monthlyBasis.issues, ...bankEvidence.issues, ...await resolveCoverageManifests(componentRecords, reviewedInputs, period.from, period.toExclusive, bankCommissionRate)]
+      const coverageIssues = [...(verificationReadError?[{reason:"verification-read-error",severity:"preliminary"}]:[]), ...profitabilityAccrualIssues(reviewedInputs, period.from, period.toExclusive, enabledServiceBranchIds), ...reviewed.held, ...adjusted.held, ...partnerFees.issues, ...monthlyBasis.issues, ...bankEvidence.issues, ...await resolveCoverageManifests(componentRecords, reviewedInputs, period.from, period.toExclusive, bankCommissionRate)]
       for (const bucket of monthlyBasis.months.values()) if (!bucket.complete || !(bucket.networkAllocationRevenue > 0)) coverageIssues.push({month: bucket.month, reason: 'incomplete-network-allocation-basis', severity: 'blocking_runtime_basis'})
       for (const date of [...supplierPurchases.map(r => r.purchase_date), ...salaryPeriods.map(r => r.salary_month)]) if (isAuditedMonth(date) && !monthlyBasis.months.has(String(date || '').slice(0, 7))) coverageIssues.push({month: String(date || '').slice(0, 7), reason: 'missing-network-allocation-basis', severity: 'blocking_runtime_basis'})
       const monthlyShare = (date, branchId) => monthlyBasis.months.get(String(date || '').slice(0, 7))?.shares.get(String(branchId))

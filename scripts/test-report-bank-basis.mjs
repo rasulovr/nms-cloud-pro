@@ -1,3 +1,4 @@
+import {applyRecurringPartnerFees} from '../src/recurring-partner-fees.mjs'
 import {buildOperationalProfitability} from '../src/profitability-operational.mjs'
 import {captureProvisionalProfit} from '../src/profitability-provisional.mjs'
 import {resolveProfitabilityPayrollAllocation} from '../src/profitability-payroll-allocation.mjs'
@@ -27,7 +28,7 @@ const rateHelper = common.slice(common.indexOf('const RMS_DEFAULT_BANK_COMMISSIO
 const base = { id: 'synthetic-row', source: 'fixture-import', external_id: 'fixture-transaction', branch_id: 'branch-a', revenue_date: '2040-03-10', cash_amount: 300, bank_amount: 1000, wolt_amount: 200, comment: 'Original provenance' }
 const marker = { version: 1, basis: 'gross', branchId: base.branch_id, date: base.revenue_date, grossAmount: base.bank_amount, sourceUrl: 'https://example.com/synthetic-source', source: base.source, externalId: base.external_id }
 const marked = (changes = {}) => ({ ...base, comment: `${base.comment}\nRMS_BANK_BASIS_V1=${JSON.stringify({ ...marker, ...changes })}` })
-async function run(row, { fallback = false, rate = 3, overrides = {}, failTable = null, makeRecords = null, selection = {from:'2040-03-01',to:'2040-03-31',branchIds:['branch-a','branch-b']}, branchRows = [{id:'branch-a',name:'Fixture A'},{id:'branch-b',name:'Fixture B'}] } = {}) {
+async function run(row, { fallback = false, rate = 3, partnerFeeRules = [], overrides = {}, failTable = null, makeRecords = null, selection = {from:'2040-03-01',to:'2040-03-31',branchIds:['branch-a','branch-b']}, branchRows = [{id:'branch-a',name:'Fixture A'},{id:'branch-b',name:'Fixture B'}] } = {}) {
   let result
   const selections = []
   const tables = {
@@ -39,12 +40,12 @@ async function run(row, { fallback = false, rate = 3, overrides = {}, failTable 
   }
   if (makeRecords) tables.rms_data_snapshots = await makeRecords(tables)
   const ctx = vm.createContext({
-    validateMonthRange, readComponentRecords, resolveComponentRecords, resolveCoverageManifests, resolveBankEvidence,
-    buildReviewedAdjustments, buildMonthlyAllocationBasis, profitabilityAccrualIssues, resolveProfitabilityPayrollAllocation, captureProvisionalProfit, buildOperationalProfitability, rmsServiceChargeStaffCostFromDailyRevenue:()=>0, isServiceChargeStaffExpenseName:()=>false,
+    currentBakuMonth:()=> '2040-03', validateMonthRange, readComponentRecords, resolveComponentRecords, resolveCoverageManifests, resolveBankEvidence,
+    buildReviewedAdjustments, applyRecurringPartnerFees, buildMonthlyAllocationBasis, profitabilityAccrualIssues, resolveProfitabilityPayrollAllocation, captureProvisionalProfit, buildOperationalProfitability, rmsServiceChargeStaffCostFromDailyRevenue:()=>0, isServiceChargeStaffExpenseName:()=>false,
     profitabilityRequestId:{current:0}, profitabilitySelection:selection,
     URL, console, parseNum: v => Number(v) || 0,
     RMS_BRANCH_TAX_RATE_SETTING: 'tax', RMS_BANK_COMMISSION_RATE_SETTING: 'bank',
-    readRmsAppSetting: async (key, defaultValue) => key === 'tax' ? { 'branch-a': 10 } : rate === 'default' ? defaultValue : rate,
+    readRmsAppSetting: async (key, defaultValue) => key === 'tax' ? { 'branch-a': 10 } : key === 'recurring_partner_fee_rules_v1' ? partnerFeeRules : key !== 'bank' ? defaultValue : rate === 'default' ? defaultValue : rate,
     monthFilter: 'all', branchFilter: 'all', branches: branchRows,
     setRmsProfitabilityReport: value => { if (typeof value !== 'function') result = value },
     rmsIsWoltCommissionName: () => false,
@@ -70,6 +71,16 @@ async function run(row, { fallback = false, rate = 3, overrides = {}, failTable 
 }
 const unmarked = (await run(base)).result
 assert.equal(unmarked.error, '')
+const rules = [{branchId:'branch-a',fromMonth:'2040-03',amountCents:300000}]
+const recurring = (await run(base,{partnerFeeRules:rules})).result
+const recurringDsmf = (await run(base,{
+  partnerFeeRules:rules,overrides:{daily_expenses:[{id:'dsmf-test',branch_id:'branch-a',expense_date:'2040-03-24',amount:100,category_id:null,custom_category:'DSMF',expense_categories:null}]}
+})).result
+assert.equal(recurring.error,'')
+assert.equal(recurringDsmf.error,'')
+assert.equal(Math.round((unmarked.operational.model.total.net-recurring.operational.model.total.net)*100),300000)
+assert.equal(Math.round((recurring.operational.model.total.net-recurringDsmf.operational.model.total.net)*100),10000)
+
 const before = unmarked.rows.find(r => r.id === base.branch_id)
 assert.equal(before.bankCommission, 0)
 assert.equal(before.revenue, 1500)

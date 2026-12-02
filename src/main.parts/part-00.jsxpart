@@ -13,6 +13,7 @@ import {profitabilityAccrualIssues} from './profitability-source-completeness.mj
 import {buildMonthlyAllocationBasis} from './profitability-allocation.mjs'
 import {readComponentRecords, resolveComponentRecords, resolveCoverageManifests, resolveBankEvidence} from './profitability-reviewed-components.mjs'
 import {buildReviewedAdjustments} from './profitability-adjustments.mjs'
+import {applyRecurringPartnerFees} from './recurring-partner-fees.mjs'
 import ProfitabilityReferenceReport from './ProfitabilityReferenceReport.jsx'
 import RangeBranchFilters from './RangeBranchFilters.jsx'
 import { useReportBranchArchive } from './useReportBranchArchive.jsx'
